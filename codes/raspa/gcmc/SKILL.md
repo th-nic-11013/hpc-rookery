@@ -41,6 +41,10 @@ library (`raspa3-commands`, `raspa3-restart`, `raspa3-faq`).
   Run adsorption (from empty) and desorption (`restart_from` a filled
   run) and report both; if they never meet, the equilibrium step needs
   TMMC (`{{SLUG}}-raspa-tmmc`), not more cycles.
+- **Moves.** Defaults: CB/CFCMC swap and CBMC Widom. `swap="cbmc"` or
+  `"cfcmc"` and `widom="cfcmc_cbmc"` or `"none"` change them;
+  `widom="cfcmc"` is refused (RASPA3 3.0.30 skips it outside production,
+  so μ comes out NaN).
 - **Cycles.** Initialization + equilibration (CFCMC needs the
   equilibration to fit its λ bias) + production. A filled box costs far
   more per cycle than an empty one (facility notes); size the time limit

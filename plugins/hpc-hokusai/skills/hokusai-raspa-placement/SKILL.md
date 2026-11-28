@@ -39,10 +39,14 @@ Look a keyword up there (`lit-search search "<keyword>"`), not from memory.
   frame for DFT; say which cell N refers to in every table.
 - **Cutoff vs width.** A cutoff above half the box's smallest
   perpendicular width lets a molecule see its own image; RASPA3 does not
-  check it. `raspa_make_input` warns, and its `max_safe_cutoff_A` says the
-  limit. For placement a short cutoff (≤ 6 Å in a 12 Å cell) is fine: the
-  frames go on to MD and DFT, not to loadings or energies. Replicating the
-  cell instead (`unit_cells`) changes what N means.
+  check it. `raspa_make_input` refuses narrower `unit_cells` with the
+  numbers, and its `max_safe_cutoff_A` says the limit. It also refuses a
+  cutoff below the GCMC's 12 Å unless `placement_only=True` (nvt_mc only,
+  warned). For placement a short cutoff (≤ 6 Å in the 12.009 Å primitive
+  cell, `unit_cells` [1, 1, 1]) is fine: the frames go on to MD and DFT,
+  not to loadings or energies. Placement-only energies are not comparable
+  with the GCMC runs' energies, so never quote them next to an isotherm.
+  Replicating the cell instead (`unit_cells`) changes what N means.
 - **Force field.** The defaults are the UiO-66 water GCMC's (TIP4P/2005,
   UFF, REPEAT charges symmetrised per atom type, LB, shifted LJ, no tail,
   Ewald, 298 K). Keep them for frames that should match the GCMC; any
@@ -60,7 +64,8 @@ Look a keyword up there (`lit-search search "<keyword>"`), not from memory.
 ```text
 raspa_make_input(framework_path="prim.extxyz", mode="nvt", out_dir="place/N15-s1",
                  charges_path="<gcmc>/framework/force_field.json", n_molecules=15,
-                 cutoff_A=6.0, cycles=20000, init_cycles=2000, equil_cycles=0, seed=1)
+                 cutoff_A=6.0, placement_only=True,
+                 cycles=20000, init_cycles=2000, equil_cycles=0, seed=1)
 ```
 
 Read its `warnings` and `types` (every atom typed, net charge ~0). Upload
