@@ -41,10 +41,20 @@ def cp2k_record_from_run_records_a_parsed_run():
             server.records_append("hokusai", "benchmarks", like)
             count = lambda: len(records.query("hokusai", "benchmarks", {}))
 
+            # with a job id and no date, the dry run warns that the date is CP2K's node-clock stamp
             r = server.cp2k_record_from_run("hokusai", sp, 1, like=like["id"],
                                             system={"cell_volume_A3": 9115},
-                                            method={"functional": "r2SCAN"}, job_id="9737100")
+                                            method={"functional": "r2SCAN"}, job_id="9737100", dry_run=True)
+            assert r["date_source"] == "cp2k_stamp" and not r["appended"], r
+            assert any("CP2K's own start stamp" in w for w in r["warnings"]), r["warnings"]
+            stamped = r["id"]
+            # the scheduler's date, given to the real call (as to the dry run), is the id's date
+            r = server.cp2k_record_from_run("hokusai", sp, 1, like=like["id"],
+                                            system={"cell_volume_A3": 9115},
+                                            method={"functional": "r2SCAN"}, job_id="9737100",
+                                            date="2026-11-05")
             rec = r["record"]
+            assert r["date_source"] == "argument" and r["id"] == stamped, (r["id"], stamped)
             assert r["appended"] and r["valid"] and not r["warnings"], r
             assert r["id"] == "hokusai-cp2k-2026-11-05-uio66conv-singlepoint-r2scan-1n-16x7", r["id"]
             assert rec["metric"] == {"name": "wall_s", "value": 279.886}, rec["metric"]
@@ -61,6 +71,7 @@ def cp2k_record_from_run_records_a_parsed_run():
                                             dry_run=True)
             rec = r["record"]
             assert not r["appended"] and r["valid"], r
+            assert r["date_source"] == "cp2k_stamp" and not any("start stamp" in w for w in r["warnings"]), r
             assert r["id"] == "hokusai-cp2k-2026-11-05-uio66conv-cellopt-hse06-2n-16x7", r["id"]
             assert rec["metric"] == {"name": "s_per_step", "value": 423.159}, rec["metric"]
             assert rec["extra"]["opt_steps"] == 21 and rec["extra"]["final_pressure_bar"] == 7.34
