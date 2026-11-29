@@ -209,6 +209,12 @@ async def job_tier(hpc, slug: str, account: str | None,
             f"{workdir.rstrip('/')}/{spec['name']}.o{sequence}" if workdir
             else f"{spec['name']}.o{sequence}",
         ]
+    # A backend that knows its job's stdout file reports it (a facility
+    # loaded from HPC_ROOKERY_FACILITY_PATH may have no scheduler naming
+    # convention to guess from); try that first.
+    reported = (status["status"].get("meta_data") or {}).get("stdout")
+    if reported:
+        candidates.insert(0, reported)
     out = ""
     for path in candidates:
         try:
