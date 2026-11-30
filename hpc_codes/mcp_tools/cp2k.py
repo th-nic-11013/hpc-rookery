@@ -311,7 +311,9 @@ def cp2k_record_from_run(facility: str, parsed: dict, nodes: int, like: str | No
     tag defaulting to the functional.
 
     Returns {"id", "valid", "record", "provenance", "warnings",
-    "appended"}. Read the warnings to the user.
+    "date_source" (argument, cp2k_stamp or today), "appended"}. Read the
+    warnings to the user. The date is part of the id: give the dry run and
+    the real call the same date.
 
     Args:
         facility: Facility slug, e.g. "hokusai". See get_facilities().
@@ -332,6 +334,7 @@ def cp2k_record_from_run(facility: str, parsed: dict, nodes: int, like: str | No
             That stamp is the compute node's clock, which can be hours off
             (PARAM Seva: ~10 h): prefer the scheduler's start date
             (get_job_status: status.meta_data.start_time) when you have it.
+            With job_id and no date, the result warns that the stamp was used.
         tag: id part instead of the functional, e.g. "pbe0-hse06cell" when
             the same functional ran twice on one date.
         notes: appended to the generated notes.

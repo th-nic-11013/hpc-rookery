@@ -757,7 +757,21 @@ def record_from_run(facility: str, parsed: dict, nodes: int, like: str | None = 
     if spent:
         extra["core_hours"] = round(spent * nodes * cores / 3600, 1)
 
-    date = date or parsed.get("started") or datetime.date.today().isoformat()
+    # The date goes into the id, so a dry run and the real call must agree on it. CP2K's own start stamp is the
+    # compute node's clock, which can be hours off the scheduler's: with a job id, say so before anything is
+    # appended, so the caller passes the scheduler's date to both calls (a dry run without date got the
+    # node's day, the real call with the scheduler's date the next day: two different ids for one run).
+    if date:
+        date_source = "argument"
+    elif parsed.get("started"):
+        date, date_source = parsed["started"], "cp2k_stamp"
+        if job_id:
+            warnings.append(f"date {date} is CP2K's own start stamp, the compute node's clock, which can be "
+                            "hours off the scheduler's: pass date = the scheduler's start date "
+                            "(get_job_status: status.meta_data.start_time, YYYY-MM-DD) to the dry run and the "
+                            "real call alike, or the record id may change between them")
+    else:
+        date, date_source = datetime.date.today().isoformat(), "today"
     rpn = R // nodes
     tag = tag or _id_part(meth["functional"]) or None
     rid = (f"{facility}-cp2k-{date}-{_id_part(sys_['label'])}-{_id_part(run_type)}"
@@ -785,7 +799,7 @@ def record_from_run(facility: str, parsed: dict, nodes: int, like: str | None = 
                                    + ("\n(an id that exists: pass a tag, or supersede the old record)"
                                       if any("already exists" in e for e in errs) else ""))
     out = {"id": rid, "valid": rec["valid"], "record": rec, "provenance": prov,
-           "warnings": warnings, "appended": False}
+           "warnings": warnings, "date_source": date_source, "appended": False}
     if dry_run:
         return out
     records.append(facility, "benchmarks", rec)
