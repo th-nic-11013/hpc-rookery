@@ -52,12 +52,15 @@ GENERIC_THREADS = (4, 2, 1)
 #: run needs left before it starts beyond its timeout (30 s kill grace + 60 s,
 #: run_layouts.sh), start-up and summary, and the template's --time (0:53:00).
 #: The walltime is the sum over the smoke and scan runs, in whole minutes, at
-#: least DURATION_FLOOR_S (what _duration never goes below) and at most BENCH_MAX_S.
+#: least DURATION_FLOOR_S (the benchmark job's own floor) and at most BENCH_MAX_S.
 BENCH_TIMEOUTS = {"SMOKE_TIMEOUT": 120, "SCAN_TIMEOUT": 240}
 BENCH_RUN_MARGIN_S = 90
 BENCH_OVERHEAD_S = 120
 BENCH_MAX_S = 53 * 60
 DURATION_FLOOR_S = 1800
+#: a run's suggested walltime (_duration) is rounded up to this step: 15 min, so a
+#: short single point is not billed a 30-min worst case (1 HOKUSAI node: 28 core-h, not 56)
+DURATION_STEP_S = 900
 
 
 def _method_key(r: dict) -> tuple:
@@ -105,8 +108,8 @@ def _fill(obj, subs: dict):
 
 
 def _duration(seconds: float) -> str:
-    """Walltime with headroom: 1.5x plus 10 min, rounded up to 30 min."""
-    s = math.ceil((seconds * 1.5 + 600) / 1800) * 1800
+    """Walltime with headroom: 1.5x plus 10 min, rounded up to DURATION_STEP_S (15 min)."""
+    s = math.ceil((seconds * 1.5 + 600) / DURATION_STEP_S) * DURATION_STEP_S
     return f"{s // 3600:02d}:{s % 3600 // 60:02d}:00"
 
 
