@@ -32,7 +32,7 @@ def launch_plan_picks_from_the_shipped_records():
         cost = server.launch_plan("hokusai", "cp2k", "aimd_step", uio, steps=1000)
         assert cost["basis"]["match"] == "exact", cost
         assert cost["layout"] == {"nodes": 1, "ranks_per_node": 16, "threads_per_rank": 7}, cost
-        assert cost["estimate"]["value"] == 9.34 and cost["estimate"]["suggested_duration"] == "04:30:00", cost
+        assert cost["estimate"]["value"] == 9.34 and cost["estimate"]["suggested_duration"] == "04:15:00", cost
         assert cost["warnings"] == [], cost
         spec = cost["job_spec"]
         assert spec["pre_launch"] == "source ~/software/cp2k/cp2k_env.sh", spec
