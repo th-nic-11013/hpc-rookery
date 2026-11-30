@@ -52,7 +52,9 @@ export PMIX_MCA_psec=native
 
 - Python for the scripts: `/usr/bin/python3.12 -I`. It has numpy (1.24.4,
   checked 2026-11-03), which `make_cp2k_md_input.py` needs. `uv` and
-  `python3.12 -m venv` also work there, for anything more.
+  `python3.12 -m venv` also work there, but a new venv or package is an
+  install: only on the human's yes (rookery `env_check` writes the plan,
+  `env_install` runs it), and recorded, never made in passing.
 - Parse-check an input with `cp2k_check_input` (it runs from the input's
   folder, so check a scratch copy if the folder must stay clean).
 - `<env_script>` (and `CP2K_ENV` in the job scripts) is the

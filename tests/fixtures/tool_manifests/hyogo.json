@@ -7,6 +7,7 @@
  "cp2k_make_labels": ["allow_untested_version", "config_type", "frames", "head", "out_path", "overwrite", "require_stress"],
  "cp2k_make_subsys": ["charge", "kinds", "out_path", "overwrite", "periodic", "symmetry", "xyz_path"],
  "cp2k_parse_output": ["out_path", "vectors"],
+ "hyogo_env": ["tools"],
  "job_status": ["workdir"],
  "lammps_make_input": ["barostat", "data", "data_name", "device", "dispersion", "dump_every", "ensemble", "mode", "model", "out_path", "overwrite", "pdamp_fs", "plumed_path", "pressure_bar", "pressure_end_bar", "restart_every", "restart_from", "seed", "steps", "tdamp_fs", "temperature_k", "thermo_every", "timestep_fs"],
  "lammps_parse_log": ["log_path"],

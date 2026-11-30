@@ -21,5 +21,6 @@
  "trajectory_monitor": ["color_by", "energy", "frames_before", "k", "log_paths", "max_events", "metal_disp", "n_frames", "out_dir", "overwrite", "path", "rank_atoms", "relative", "specorder", "structure", "video", "view", "window_points"],
  "trajectory_msd": ["cell", "dt_fs", "elements", "fit_ps", "frames", "path", "points", "remove_drift"],
  "trajectory_rdf": ["bins", "cell", "frames", "pairs", "path", "r_max"],
- "trajectory_vdos": ["cell", "dt_fs", "elements", "frames", "max_wavenumber", "n_peaks", "path", "points"]
+ "trajectory_vdos": ["cell", "dt_fs", "elements", "frames", "max_wavenumber", "n_peaks", "path", "points"],
+ "yagura_env": ["tools"]
 }
