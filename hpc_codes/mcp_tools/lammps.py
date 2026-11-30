@@ -56,3 +56,27 @@ def lammps_bench_records(facility: str, cases: dict, method: dict, bench_dir: st
     """
     return lammps.bench_records(facility, cases, method, bench_dir, table_path, device, build_id,
                                 job_ids, date, node_type, tag, timestep_fs, dry_run)
+
+
+@_tool
+def lammps_check_build(facility: str, build_id: str | None = None) -> dict:
+    """Check that a recorded LAMMPS build still works on the cluster: its
+    env script exists, <install_path>/bin/lmp_mpi runs, no shared library
+    is missing (ldd), `lmp_mpi -h` gives the recorded version, lists every
+    package of the record's variant.libs (e.g. ML-METATOMIC, EXTRA-PAIR for
+    D3, PLUMED) and has pair_style metatomic. Read-only (runs `lmp_mpi -h`
+    on the login node), no permission step needed. kairo's E0 calls it for
+    a run with code lammps.
+
+    Returns {"ok", "build_id", "env_script_ok", "binary", "version",
+    "packages", "recorded_packages", "missing_packages", "missing_libs",
+    "pair_metatomic", "warnings"}.
+
+    Args:
+        facility: Facility slug, e.g. "hokusai". See get_facilities().
+        build_id: a software_registry build_id (code lammps); omit for the
+            default build. HOKUSAI's D3 build is
+            lammps-4jul2026-metatomic-d3-mpi-cpu-gcc.
+    """
+    from hpc_codes import build_check
+    return build_check.lammps_check_build(facility, build_id)
