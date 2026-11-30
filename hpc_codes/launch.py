@@ -502,9 +502,11 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
     if run_type == "benchmark" and isinstance(vals.get(f"{prefix}_BENCH"), dict):
         return _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout,
                                     gpus, device)
-    if (layout is not None or run_type == "benchmark") and (gpus or device or vals.get(f"{prefix}_GPUS_PER_NODE")):
+    # device="cpu" on a CPU pack is the default spelled out, so it takes a layout (live-mlmd-1 gap 9)
+    if (layout is not None or run_type == "benchmark") and (gpus or device == "gpu"
+                                                            or vals.get(f"{prefix}_GPUS_PER_NODE")):
         raise ValueError(f"layout= and run_type=\"benchmark\" are for CPU packs; {facility}'s {code} plan "
-                         "takes neither with gpus or device")
+                         "takes neither with gpus or device=\"gpu\" (a GPU layout is the measured one)")
     if run_type == "benchmark":
         return _benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout)
     if vals.get(f"{prefix}_GPUS_PER_NODE"):
@@ -799,6 +801,10 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
         lay.update(gpus=gpus, device="gpu")
         warnings.append(f"one GPU is billed as {cores} cores; {partition} jobs can wait hours to a day "
                         "in the queue: compare device_choice with the CPU plan before a short run")
-    return {"build": {k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
+    # the binary the job runs, from the pack's <CODE>_EXE (live-mlmd-1 gap 4: the D3 CPU build has only
+    # bin/lmp_mpi, and a job script guessed `lmp`); a pack with no such map leaves it to the code's skill
+    exe = (vals.get(f"{prefix}_EXE") or {}).get(build["build_id"])
+    return {"build": {**{k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
+                      **({"executable": exe} if exe else {})},
             "layout": lay, "basis": basis, "job_spec": job_spec, "estimate": estimate, "memory": memory,
             "warnings": warnings, "_gpu_capable": bool(gpu_cfg) and run_type in ("md_step", "single_point")}
