@@ -123,6 +123,31 @@ MD length, the thin-cell check, D3 in the labels.
    dispersion; that is consistent only if the model adds D3 at run time,
    as in earlier rounds.
 
+## C. Monte Carlo with the fine-tuned model: what runs here
+
+RASPA is classical: the loading in A and the placements in B come from the
+force field, and the fine-tuned MACE model enters at the MD step (B5). That
+chain is the supported "MC with the MLIP" route. Two checks tie them together:
+
+- **Is the model on its ground?** Score the placement frames (B3) with the
+  committee (`{{SLUG}}-mace-eval` per member, then `mlip_committee`) before
+  the MD. A high σ_F at some N says the MD there will extrapolate; those N
+  are the label priority, not a reason to drop them.
+- **Does MACE agree with the classical loading?** Compare the energy per
+  added water across N from the model (the committee's mean energies of the
+  placed frames) with the classical energies in the placement output
+  (`raspa_parse_output`). The same trend says the classical loading is a fair
+  start; a different sign or a large slope difference goes to the user
+  before any labels. This is a check, not a MACE isotherm.
+
+True MACE-driven GCMC (insertions and deletions scored by the model) needs a
+LAMMPS with the MC package (`fix gcmc full_energy`, `fix widom`):
+`lammps_check_build` lists the build's packages, and HOKUSAI's builds have no
+MC. A rebuild is an install (the user's decision), and every trial move costs
+one full model call (~0.03 s on an H100 for 456 atoms, ~10× more on a CPU
+node), so a converged point is GPU-hours, plus the water chemical potential
+from the same model. Put that cost to the user before proposing it.
+
 ### Step costs (UiO-66, HOKUSAI-class nodes, 112 cores per node)
 
 | step | core-h |

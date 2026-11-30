@@ -77,11 +77,11 @@ lammps_make_input(data=<the whole result above>, model="<.pt path on the cluster
   decompression ramp adds `pressure_end_bar` (the target moves linearly
   over the run). A ramp puts a transition at a rough pressure (it
   overshoots at a finite rate); holds at a few pressures around it pin it.
-  A decompression starts from the compressed run's restart
-  (`restart_from`).
-- **Frames:** `npt` dumps `frames.dump` with each frame's box (the cell
-  is what changes); `nvt`/`nve` dump `traj.xyz`. 50 fs (100 steps at
-  0.5 fs) is the stride active-learning pools have used.
+  Legs that start from another run's end are below (scans and cycles).
+- **Frames:** every MD mode dumps `frames.dump` with each frame's box (the
+  cell is what changes in NPT; NVT frames then need no data file beside
+  them). 50 fs (100 steps at 0.5 fs) is the stride active-learning pools
+  have used.
 - **Seeds:** every run its own seed, written in the run table. A held-out
   test set comes from a whole run with its own seed, never from frames
   next to training picks.
@@ -91,6 +91,37 @@ lammps_make_input(data=<the whole result above>, model="<.pt path on the cluster
 - **Bias:** `plumed_make_input` writes the PLUMED file; pass its name as
   `plumed_path`.
 - Read every warning `lammps_make_input` returns.
+
+### Scans and cycles: legs from a restart
+
+A compression-decompression cycle is a table of legs, each its own run
+folder and job, each starting from an earlier leg's `md.restart.final`
+(copy it into the new folder):
+
+| leg | what | `lammps_make_input` |
+|---|---|---|
+| ramp up | 1 bar → P over the run | `pressure_bar=1, pressure_end_bar=P` (fresh start) |
+| ramp down | P → 1 bar from the compressed end | `restart_from=..., new_leg=True, pressure_bar=P, pressure_end_bar=1` |
+| hold | 0 GPa after the ramp down | `restart_from=..., new_leg=True, pressure_bar=1` |
+| hot hold | the same end state at a higher T | `restart_from=..., new_leg=True, rescale_velocities=True, temperature_k=450` |
+
+- `new_leg=True` resets the clock (`reset_timestep 0`): the leg's log,
+  dumps and restarts count from 0. Leave it out for a **continuation** of a
+  run that stopped at its walltime (from its newest `md.restart.a/.b`):
+  the step count carries on. A continued ramp restarts from `pressure_bar`,
+  so set that to where the stopped run's target had got to (the tool warns).
+- `rescale_velocities=True` scales the restart's velocities to
+  `temperature_k`; without it the thermostat drags them there over a few
+  `tdamp`.
+- Write the table into the campaign notes before submitting (leg, P, T,
+  steps, start, afterok, wall). Legs that depend on each other go in with
+  a Slurm `afterok` dependency or one at a time; each submit is the user's yes.
+- A long leg goes on whole nodes: a leg sharing a node ran at half speed
+  (cycle D1, 2026-11-29). Check steps/h in the log after the first hour.
+- "Is the cycle reversible?" is answered per leg end by `framework_check`
+  against the start structure (hard frames, metal-O coordination),
+  `trajectory_rdf` peak positions, `linker_orientation` (ring flips) and
+  the volume from `lammps_parse_log`'s `tail`.
 
 ## 3. Layout, cost and submit
 
