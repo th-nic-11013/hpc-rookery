@@ -26,6 +26,7 @@
 - **dpdata / cp2kdata** — existing Python libraries that read DFT outputs (CP2K among them) into training-data formats; both need `PRINT_LEVEL MEDIUM` CP2K outputs.
 - **E0s** — the per-element energies of isolated atoms that MACE subtracts before learning; they must match the level of theory of the labels.
 - **ECV (expansion collective variable)** — in OPES_EXPANDED, the per-target-ensemble energy shift ΔUᵢ(x) that tells the bias how much more likely x is at (Tᵢ, Pᵢ) than at the simulated T₀, P₀.
+- **Egg-box effect** — small, position-dependent errors in energy and forces because a real-space grid DFT code feels where each atom sits relative to the grid points; worst for hard pseudopotentials (O), shrinks with a higher cutoff.
 - **Embedding endpoint** — the server that turns text into vectors so `search_docs` can rank guide sections by meaning, not just keywords.
 - **EOS fit** — fitting a volume-vs-pressure curve (typically Birch–Murnaghan) to get the bulk modulus K0 and its pressure derivative K0′.
 - **Error floor** — the error a model keeps even on frames it trained on; like a ruler's smallest tick, more of the same data does not get below it, only a better model or longer training does.
@@ -119,6 +120,7 @@
 - **Tamm-Dancoff approximation (TDA)** — a simplification of TDDFT that keeps only excitations (drops de-excitations), turning the problem into an ordinary eigenvalue problem.
 - **TDDFPT** — CP2K's linear-response TDDFT module: it gets excited-state energies (and forces) as a perturbation of the ground state, without propagating in time.
 - **Thermodynamic integration** — get a free-energy difference by integrating an average you can measure along a path, e.g. F(V) = −∫⟨P⟩ dV over a series of fixed-volume MD runs.
+- **Thin-cell check** — label one frame in a small cell and again tiled to a larger cell, then compare energy per atom and per-atom forces, to see whether the small (Γ-only) cell gives the same labels.
 - **TIP4P/2005** — rigid four-site water model: Lennard-Jones on O, charges on the two H and on a massless M site 0.1546 Å from O along the bisector; the M site is dropped when frames go to DFT or an MLIP.
 - **TMMC** — transition-matrix Monte Carlo: samples every loading N and records move probabilities between them to get the free energy vs N, so the equilibrium adsorption step falls out directly instead of two stuck hysteresis branches.
 - **Tool manifest** — a repo's `tool_manifest.json`: every MCP tool it serves and its argument names; rookery keeps yagura's and hyogo's copies (`scripts/sibling_sync.py`) to check its skills call real tools.
