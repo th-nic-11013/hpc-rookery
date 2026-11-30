@@ -5,6 +5,7 @@
 - **ADMM** — CP2K's trick of computing exact exchange in a small auxiliary basis and correcting the difference with a GGA, making hybrids ~10× cheaper.
 - **Affine-scaled reference** — the reference structure stretched with the cell, keeping each atom's fractional coordinates, so a frame's displacement from it shows atoms moving, not the box changing size.
 - **AppleDouble (`._*` files)** — hidden companion files macOS adds when it copies or tars a file, holding its Finder metadata; junk on a Linux cluster, so folder uploads skip them.
+- **Autostash** — git tucking uncommitted edits into a temporary stash so a pull can run, then putting them back. If putting them back fails, the edits stay in `git stash list` until restored by hand.
 - **AUX_FIT** — the per-kind line in CP2K that names the small auxiliary basis ADMM uses for exact exchange.
 - **Bagging** — training each ensemble member on a different resample of the data, so members disagree most where the data are thin.
 - **Band groups (VASP)** — the MPI ranks split into teams that each work on a share of the bands: ranks / (KPAR × NCORE). VASP silently rounds NBANDS up to a multiple of it, so a new NCORE can change the band count; `vasp_make_incar` checks it.
@@ -57,6 +58,7 @@
 - **Label run (CP2K)** — a single point written with `cp2k_make_input(purpose="label")`: energy, forces and analytical stress all printed in the `.out`, with the D3 choice stated explicitly.
 - **Label sensitivity** — how much the training targets (energies, forces) change when you swap the DFT functional used to compute them; if small, use the cheaper functional.
 - **Layout override** — `launch_plan(nodes=N, layout="RxT")`: plan a run at one of the layouts the system was benchmarked at (a valid record, same label, method and run type) instead of the best one, so cost can be traded for time without guessing; any other layout is refused until it is benchmarked.
+- **LAYOUT.md (densho)** — the per-project file in `notes/` that names its topic folders and the filename patterns and keywords for each; `filing.py` uses it to say where a note goes and to build the notes index.
 - **Lesson (kairo)** — a densho entry of at most 200 characters recording what went wrong, why, and the fix. kairo writes one whenever the planner or a human steps in, and shows a stage's lessons to the worker before that stage the next time (the self-improving loop).
 - **LoRA (fine-tuning)** — training only small added low-rank matrices while the foundation model's own weights stay frozen; cheap, and it forgets less than retraining everything.
 - **MACE descriptor** — the numbers a MACE model computes for each atom's local environment before predicting energy; averaged per element, they act as a fingerprint of a whole frame for picking diverse training frames.
@@ -104,6 +106,7 @@
 - **Schedulable memory** — what Slurm can still hand to a new job on a node (its configured memory minus what running jobs asked for, capped per job by MaxMemPerNode), not the memory the OS reports free.
 - **Screened hybrid (HSE06)** — a hybrid whose exact exchange is switched off at long range, so it converges well in periodic solids.
 - **Scripted backend** — a stand-in "model" that replays fixed tool calls per stage, so the agent loop can be tested with no model and no cost.
+- **Section anchor (`file.md#name`)** — a link that jumps to one section inside a file rather than its top; merged notes keep each old file as a section whose anchor is the old file name.
 - **Self-Improvement Memory (SIM)** — a log an agent-tuning loop rereads, holding each tried edit with its root cause, predicted and observed outcome (arXiv 2611.18856).
 - **SessionStart hook** — a command Claude Code runs when a session opens; agent-notes uses it to print the project's notebook index.
 - **Shared H** — an H still nearest its own atom but also within bond distance of a second one (a very short hydrogen bond, e.g. the μ3-OH proton half-way to another O in a collapsed cell); reported, not treated as a proton transfer.
