@@ -116,8 +116,10 @@ folder and job, each starting from an earlier leg's `md.restart.final`
 - Write the table into the campaign notes before submitting (leg, P, T,
   steps, start, afterok, wall). Legs that depend on each other go in with
   a Slurm `afterok` dependency or one at a time; each submit is the user's yes.
-- A long leg goes on whole nodes: a leg sharing a node ran at half speed
-  (cycle D1, 2026-11-29). Check steps/h in the log after the first hour.
+- A long leg goes on a node of its own: a leg sharing a node ran at half
+  speed (cycle D1, 2026-11-29). `launch_plan` with `steps` does this itself
+  where the pack sets `LAMMPS_EXCLUSIVE_FROM_S` (`exclusive_node_use`,
+  billed for every core). Check steps/h in the log after the first hour.
 - "Is the cycle reversible?" is answered per leg end by `framework_check`
   against the start structure (hard frames, metal-O coordination),
   `trajectory_rdf` peak positions, `linker_orientation` (ring flips) and
@@ -136,7 +138,8 @@ Where a GPU run of the system is timed, the plan carries `device_choice`:
 tell the user both times, the speedup and `why` (the GPU finishes first
 only while its extra queue wait stays under `gpu_saves_wall_s`), and
 plan again with `device="gpu"` if they pick it. A layout on part of a
-node warns that its timing assumed a quiet node: for a long run say so.
+node warns that its timing assumed a quiet node; a long leg is planned on
+the node alone and billed for all of it: tell the user the cost.
 One run per folder: `fs_ls` the folder first, it must not exist or be
 empty (two sessions once submitted the same run into one folder 35 s
 apart). Then `fs_mkdir`, `fs_upload` `start.data`, the input and (if

@@ -84,12 +84,19 @@ def launch_plan_plans_mlmd_on_a_gpu():
         assert dc["gpu_saves_wall_s"] == round(20935.6 - 2825.9, 1), dc
         assert 'device=\"cpu\"' in dc["how"], dc
 
-        c = server.launch_plan("hokusai", "lammps", "md_step", uio, steps=100000)
+        # a short CPU leg (4000 steps, 16 min) shares the node at the cheapest layout and warns
+        c = server.launch_plan("hokusai", "lammps", "md_step", uio, steps=4000)
         assert c["layout"] == {"nodes": 1, "ranks_per_node": 1, "threads_per_rank": 28}, c["layout"]
         assert "gpus" not in c["job_spec"]["resources"], c["job_spec"]
+        assert "exclusive_node_use" not in c["job_spec"]["resources"], c["job_spec"]
         assert c["device_choice"]["cpu"]["layout"] == "1x28" and c["device_choice"]["speedup_gpu"] == 8.51
         quiet = [w for w in c["warnings"] if "assumes the rest of the node is quiet" in w]
         assert quiet and "1x56, 0.209 s/step" in quiet[0], c["warnings"]
+        # a long one (100000 steps) asks for the node alone at the fastest layout (kairo live-mlmd-1)
+        c = server.launch_plan("hokusai", "lammps", "md_step", uio, steps=100000)
+        assert c["layout"] == {"nodes": 1, "ranks_per_node": 1, "threads_per_rank": 56}, c["layout"]
+        assert c["job_spec"]["resources"]["exclusive_node_use"] is True, c["job_spec"]
+        assert c["device_choice"]["cpu"]["layout"] == "1x56" and c["device_choice"]["speedup_gpu"] == 7.41
         t = server.launch_plan("hokusai", "lammps", "md_step", uio, optimize="time")
         assert t["layout"]["threads_per_rank"] == 56 and t["device_choice"]["speedup_gpu"] == 7.41
         assert "device_choice" in t and t["device_choice"].get("gpu_saves_wall_s") is None, t["device_choice"]
