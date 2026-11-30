@@ -129,6 +129,7 @@ record_types:
       nodes:        {type: int, required: true}
       ranks_per_node: {type: int, required: true}
       threads_per_rank: {type: int, required: true}
+      gpus:         {type: int, required: false, doc: "GPUs the run used in all (method.device gpu); absent on CPU runs. ranks_per_node x threads_per_rank are the CPU side of the job (HOKUSAI gpu_i: 1 GPU = 28 cores)"}
       layout:
         required: false
         doc: "code-specific parallelisation on top of nodes x ranks_per_node x threads_per_rank, as set in the input; allowed keys depend on code. CP2K has none (its layout is ranks x threads)"
@@ -142,12 +143,14 @@ record_types:
       metric:
         required: true
         fields:
-          name:     {type: "enum[s_per_step|wall_s]", required: true, doc: "s_per_step: mean steady MD/opt step; wall_s: whole calculation (single points)"}
+          name:     {type: "enum[s_per_step|wall_s]", required: true, doc: "s_per_step: mean steady MD/opt step; wall_s: whole calculation (single points); MLIP single_point: one energy+forces call (mean of extra.calls_timed)"}
           value:    {type: float, required: true}
       extra:
         required: false
         fields:
-          first_step_s:        {type: float, required: false}
+          first_step_s:        {type: float, required: false, doc: "the first step or call, kept out of metric; MLIP: the first energy+forces call, which builds and compiles the model graph"}
+          calls_timed:         {type: int, required: false, doc: "MLIP single_point: energy+forces calls averaged into metric.value (wall_s per call), after the untimed first call"}
+          gpu_mem_mib:         {type: int, required: false, doc: "peak GPU memory of the run, MiB (torch max_memory_allocated, or nvidia-smi memory.used at the end)"}
           parallel_efficiency: {type: float, required: false, doc: "speedup / nodes, against the fastest 1-node record of the same system and method"}
           speedup_vs_pure_mpi: {type: float, required: false}
           core_hours:          {type: float, required: false, doc: "whole job, all layouts"}

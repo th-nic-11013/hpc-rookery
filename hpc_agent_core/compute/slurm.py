@@ -75,7 +75,25 @@ _SACCT_FIELDS = "JobID,JobName,Partition,State,Elapsed,Start,End,ExitCode,NodeLi
 #: SubmitLine stays last: it is a command line and may itself contain "|".
 _SACCT_USAGE_FIELDS = "ReqMem,MaxRSS,SubmitLine"
 _MEM_RE = re.compile(r"(\d+(?:\.\d+)?)([KMGTP]?)")
-_SQUEUE_FIELDS = "%i|%T|%R|%P|%Z|%S"  # id|state|reason|partition|workdir(cwd at submit)|start
+_SQUEUE_FIELDS = "%i|%T|%R|%P|%Z|%S|%E"  # id|state|reason|partition|workdir(cwd at submit)|start|dependency
+_DEP_RE = re.compile(r"(after\w*):(\d+)[^,?(]*\(([a-z]+)\)")
+
+
+def _dependency(raw: str) -> dict:
+    """squeue's %E (or scontrol's Dependency=) for a waiting job: the
+    dependencies still in the way, e.g. "afterok:10093253(failed)". A job
+    held DependencyNeverSatisfied waits forever behind a failed one (Slurm
+    does not cancel it): `dependency_failed` names those job ids, so the
+    agent can say why and cancel or resubmit with the user's OK (MLMD
+    benchmark gap 5). Empty when there is nothing to report."""
+    raw = (raw or "").strip()
+    if not raw or raw in ("(null)", "None"):
+        return {}
+    out = {"dependency": raw}
+    failed = [m[1] for m in _DEP_RE.findall(raw) if m[2] == "failed"]
+    if failed:
+        out["dependency_failed"] = failed
+    return out
 
 
 def _expected_start(raw: str) -> str | None:
@@ -181,6 +199,7 @@ def _parse_squeue(output: str) -> list[Job]:
             expected = _expected_start(parts[5]) if len(parts) > 5 else None
             if expected:
                 meta["expected_start"] = expected
+            meta.update(_dependency(parts[6]) if len(parts) > 6 else {})
         jobs.append(Job(
             id=job_id,
             status=JobStatus(state=state, message=message, meta_data=meta),
@@ -220,6 +239,7 @@ def _parse_scontrol_show_job(output: str) -> Job | None:
         expected = _expected_start(fields.get("StartTime", ""))
         if expected:
             meta["expected_start"] = expected
+        meta.update(_dependency(fields.get("Dependency", "")))
     return Job(
         id=job_id,
         status=JobStatus(
@@ -318,7 +338,8 @@ class SlurmBackend(SchedulerBackend):
     def _attach_reasons(self, jobs: list[Job]) -> list[Job]:
         """For queued/held jobs, attach the squeue wait reason as
         status.message and, when Slurm has one, its estimated start time as
-        meta_data["expected_start"]. Only used on the has_accounting=True
+        meta_data["expected_start"], and what it still depends on (dependency,
+        dependency_failed). Only used on the has_accounting=True
         path — sacct has neither (its Start is "Unknown" until the job runs),
         so this is a follow-up squeue call. The has_accounting=False path
         gets both "for free" as part of its primary squeue query instead."""
@@ -326,7 +347,7 @@ class SlurmBackend(SchedulerBackend):
         if not waiting:
             return jobs
         ids = ",".join(j.id for j in waiting)
-        output = run_command(self.facility, f"squeue --jobs={ids} --format='%i|%R|%S' --noheader")
+        output = run_command(self.facility, f"squeue --jobs={ids} --format='%i|%R|%S|%E' --noheader")
         rows = {}
         for line in output.strip().splitlines():
             parts = line.split("|")
@@ -338,8 +359,10 @@ class SlurmBackend(SchedulerBackend):
             row = rows[job.id]
             job.status.message = row[0].strip()
             expected = _expected_start(row[1]) if len(row) > 1 else None
-            if expected:
-                job.status.meta_data = {**(job.status.meta_data or {}), "expected_start": expected}
+            extra = {**({"expected_start": expected} if expected else {}),
+                     **(_dependency(row[2]) if len(row) > 2 else {})}
+            if extra:
+                job.status.meta_data = {**(job.status.meta_data or {}), **extra}
         return jobs
 
     def _header(self, spec: JobSpec) -> list[str]:

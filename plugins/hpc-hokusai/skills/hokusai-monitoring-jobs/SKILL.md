@@ -67,7 +67,7 @@ minutes and a 1-GPU `gpu_i` job wait 17.5 hours. Short, accurate
 | `Priority`, `Resources` | normal waiting | wait |
 | `PartitionTimeLimit`, `PartitionNodeLimit` | the job exceeds a partition limit; HBW2 accepts such jobs but **never runs them** | ask the user, cancel, resubmit within limits |
 | `ReqNodeNotAvail, Reserved for maintenance` | its time limit overlaps a maintenance reservation | wait for maintenance, or resubmit with a shorter `duration`; `scontrol show reservation` shows the window |
-| `Dependency` / `DependencyNeverSatisfied` | waiting on another job; dependents of a failed `afterok` job are **not** auto-cancelled here | cancel them (with the user's OK) |
+| `Dependency` / `DependencyNeverSatisfied` | waiting on another job (`meta_data.dependency`, e.g. `afterok:10093253(failed)`); dependents of a failed `afterok` job are **not** auto-cancelled here, and `meta_data.dependency_failed` names the failed one | say which job failed, then cancel or resubmit them (with the user's OK) |
 
 ## HBW2 failure modes and triage
 

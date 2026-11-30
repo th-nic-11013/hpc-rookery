@@ -182,6 +182,17 @@ def _record_errors(facility: str, rtype: str, rec: dict, scope: str) -> list[str
         if m.get("model") is not None and dft:
             errs.append(f"benchmarks[{rid}]: method has a model and DFT fields {dft}: "
                         "an MLIP run records the model, a DFT run the functional")
+        gpus = rec.get("gpus")
+        if gpus is not None and isinstance(gpus, int) and (gpus < 1 or m.get("device") != "gpu"):
+            errs.append(f"benchmarks[{rid}]: gpus {gpus} needs method.device gpu and at least 1 GPU "
+                        "(a CPU run leaves gpus out)")
+        extra = rec.get("extra") if isinstance(rec.get("extra"), dict) else {}
+        if extra.get("gpu_mem_mib") is not None and m.get("device") != "gpu":
+            errs.append(f"benchmarks[{rid}]: extra.gpu_mem_mib on a run whose method.device is not gpu")
+        if extra.get("calls_timed") is not None and (rec.get("run_type") != "single_point"
+                                                     or m.get("model") is None):
+            errs.append(f"benchmarks[{rid}]: extra.calls_timed is for an MLIP single_point "
+                        "(wall_s per energy+forces call)")
         if isinstance(rec.get("samples"), dict) and not errs:
             errs += _samples_errors(rec, f"benchmarks[{rid}]")
     return errs
@@ -251,11 +262,37 @@ def errors(facility: str, rtype: str, record: dict) -> list[str]:
     return errs
 
 
-def append(facility: str, rtype: str, record: dict) -> dict:
+def append(facility: str, rtype: str, record: dict | list) -> dict:
+    """Append one record, or a list of records all-or-nothing: every record
+    is validated (and the batch checked for repeated ids) before any is
+    written, so a refused batch writes nothing."""
+    if isinstance(record, list):
+        return _append_many(facility, rtype, record)
     errs = errors(facility, rtype, record)
     if errs:
         raise RecordsError("not appended:\n  " + "\n  ".join(errs))
-    rec = {k: v for k, v in record.items() if k != "_scope"}
+    return _write(facility, rtype, [record])[0]
+
+
+def _append_many(facility: str, rtype: str, batch: list) -> dict:
+    if not batch:
+        raise RecordsError("not appended: the list of records is empty")
+    idf = _type(rtype)["id_field"]
+    errs = []
+    for i, rec in enumerate(batch):
+        errs += [f"record {i} ({rec.get(idf) if isinstance(rec, dict) else '?'}): {e}"
+                 for e in errors(facility, rtype, rec)]
+    ids = [r.get(idf) for r in batch]
+    errs += [f"{rtype}: {idf} {i!r} appears more than once in the batch"
+             for i in sorted({i for i in ids if ids.count(i) > 1}, key=str)]
+    if errs:
+        raise RecordsError(f"none of the {len(batch)} records appended:\n  " + "\n  ".join(errs))
+    out = _write(facility, rtype, batch)
+    return {"ids": [o["id"] for o in out], "count": len(out), "scope": "user", "path": out[0]["path"]}
+
+
+def _write(facility: str, rtype: str, batch: list) -> list[dict]:
+    recs = [{k: v for k, v in r.items() if k != "_scope"} for r in batch]
     idf = _type(rtype)["id_field"]
     path = user_dir(facility) / f"{rtype}.yaml"
     if not path.exists():
@@ -263,8 +300,8 @@ def append(facility: str, rtype: str, record: dict) -> dict:
         path.write_text(f"# {rtype} records for {facility}, written by hpc-codes\n"
                         f"schema_version: {schema()['schema_version']}\nrecords:\n")
     with path.open("a") as fh:
-        fh.write(yaml.safe_dump([rec], sort_keys=False, allow_unicode=True, width=100))
-    return {"id": rec.get(idf), "scope": "user", "path": str(path)}
+        fh.write(yaml.safe_dump(recs, sort_keys=False, allow_unicode=True, width=100))
+    return [{"id": r.get(idf), "scope": "user", "path": str(path)} for r in recs]
 
 
 def check(facility: str) -> dict:

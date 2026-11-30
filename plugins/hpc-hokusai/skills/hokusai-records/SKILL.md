@@ -70,6 +70,9 @@ Build the record as a mapping following `schema.yaml`, then:
 records_append(facility="hokusai", record_type="benchmarks", record={...})
 ```
 
+- Several records (a benchmark matrix): pass them as one list,
+  `record=[{...}, {...}]`. The list is all-or-nothing: one invalid record
+  or repeated id writes none of them. Don't script around the tool.
 - The record goes to the **user** scope even for `benchmarks`: the shared
   records are part of the installed package, so writing there would be lost
   on update.

@@ -62,17 +62,21 @@ def records_query(facility: str, record_type: str, filters: dict | None = None,
 
 
 @_tool
-def records_append(facility: str, record_type: str, record: dict) -> dict:
-    """Validate one record against the schema and append it to this user's
-    records. Never edits or removes a record: a correction is a new record
-    whose `supersedes` names the old id. Refuses an invalid record or an id
-    that already exists, saying why. Returns {"id", "scope", "path"}.
+def records_append(facility: str, record_type: str, record: dict | list[dict]) -> dict:
+    """Validate one record, or a list of records, against the schema and
+    append it to this user's records. Never edits or removes a record: a
+    correction is a new record whose `supersedes` names the old id. Refuses
+    an invalid record or an id that already exists, saying why. A list is
+    all-or-nothing: every record is checked first (and an id repeated in
+    the list is refused), and one bad record writes none of them; append a
+    benchmark matrix in one call, not one call per record. Returns {"id",
+    "scope", "path"}; for a list {"ids", "count", "scope", "path"}.
 
     Args:
         facility: Facility slug, e.g. "hokusai". See get_facilities().
         record_type: software_registry, benchmarks, benchmarks_provenance
             or campaign.
-        record: the record as a mapping of that record_type's fields, with
+        record: the record (or a list of records) as a mapping of that record_type's fields, with
             every required one (schemas/records.yaml lists them). benchmarks:
             id, facility, partition, node_type, code, version, build_id,
             system {label, atoms, elements, periodic, kpoints}, method

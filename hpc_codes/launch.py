@@ -175,6 +175,87 @@ def _benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout
             "warnings": warnings}
 
 
+def _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout, gpus,
+                         device) -> dict:
+    """MLMD benchmark gap 1: the job the pack's bench_mlmd.sh runs in, which times every
+    case at every layout of <CODE>_BENCH (CPU: one node to itself, copies side by side;
+    device="gpu": one GPU of <CODE>_GPU). The script launches each run, so the spec has no
+    launcher; its environment carries the layouts, the binary and the time guard."""
+    bench = vals[f"{prefix}_BENCH"]
+    if nodes not in (None, 1):
+        raise ValueError(f"a {code} benchmark job runs on one node; nodes={nodes} is not possible")
+    if layout is not None:
+        raise ValueError(f"layout= picks a recorded layout for a run; the benchmark job times "
+                         f"{prefix}_BENCH's layouts (narrow them with the LAYOUTS environment variable)")
+    if steps is not None:
+        raise ValueError('steps is not a benchmark setting: the warm-up and timed steps are in each '
+                         'case\'s input (hyogo lammps_make_input mode "time")')
+    gpu_cfg = vals.get(f"{prefix}_GPU") if isinstance(vals.get(f"{prefix}_GPU"), dict) else None
+    on_gpu = device == "gpu"
+    if on_gpu and not gpu_cfg:
+        raise ValueError(f"{facility}'s {code} pack has no {prefix}_GPU: no GPU benchmark to plan")
+    if gpus not in (None, 1) or (gpus and not on_gpu):
+        raise ValueError('a GPU benchmark uses one GPU: pass device="gpu" and no gpus (or gpus=1)')
+    if on_gpu:
+        cores, partition = int(gpu_cfg["cores_per_gpu"]), gpu_cfg["partition"]
+        procs, threads, exclusive = 1, cores, False
+        layouts = str(bench.get("gpu_layouts") or f"1x{cores}").split()
+        build = packs.resolve_build(facility, code, build_id or gpu_cfg.get("build_id"))
+        srun_opts = bench.get("gpu_srun_opts", "--mpi=pmix --cpu-bind=cores")
+    else:
+        cores, partition = int(vals[f"{prefix}_CORES_PER_NODE"]), vals.get(f"{prefix}_PARTITION")
+        procs, threads = int(bench["processes"]), int(bench["threads"])
+        exclusive = bool(bench.get("exclusive", True))
+        layouts = str(bench["layouts"]).split()
+        build = packs.resolve_build(facility, code, build_id)
+        srun_opts = bench.get("srun_opts", "--mpi=pmix --cpu-bind=cores --exact")
+    have = procs * threads
+    for lay in layouts:
+        f = [int(x) for x in lay.split("x")]
+        if len(f) not in (2, 3) or (len(f) == 3 and f[0] * f[1] * f[2] > have) or f[-2] * f[-1] > have:
+            raise ValueError(f"{prefix}_BENCH layout {lay} needs more than the {have} cores the job has")
+    exe = (vals.get(f"{prefix}_EXE") or {}).get(build["build_id"])
+    if not exe:
+        raise ValueError(f"{prefix}_EXE names no binary for build {build['build_id']}: add it to "
+                         f"facilities/{facility}/codes/{code}/values.json")
+    limit, run_timeout = int(bench.get("limit_s", 3600)), int(bench.get("run_timeout_s", 900))
+    env = {"LMP": exe, "LAYOUTS": " ".join(layouts), "BENCH_LIMIT_S": str(limit),
+           "RUN_TIMEOUT": str(run_timeout), "SRUN_OPTS": srun_opts,
+           **{k: v for k, v in (vals.get(f"{prefix}_LAUNCH") or {}).get("environment", {}).items()
+              if k not in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")}}
+    resources = {"node_count": 1, "processes_per_node": procs, "cpu_cores_per_process": threads,
+                 **({"gpus": 1} if on_gpu else {}), **({"exclusive_node_use": True} if exclusive else {})}
+    attributes = {"duration": _hms(limit), **({"queue_name": partition} if partition else {})}
+    job_spec = {"pre_launch": f"source {build['env_script']}", "environment": dict(env),
+                "resources": resources, "attributes": attributes}
+    slots = sum(1 for _ in layouts)
+    why = (f"the MLMD benchmark job (bench_mlmd.sh): "
+           + (f"one GPU and its {cores} cores on {partition}" if on_gpu else
+              f"one {partition} node{' to itself' if exclusive else ''}, {procs} x {threads} cores")
+           + f"; every case at {' '.join(layouts)} ({slots} slot(s) per case, copies side by side "
+           f"count once), each run up to {run_timeout} s; walltime {_hms(limit)}, and a slot that "
+           "could not finish in what is left is not started (not_started in bench.tsv)")
+    billed = cores if (exclusive or on_gpu) else have
+    warnings = [f"cases x {slots} slots x up to {run_timeout} s must fit in {_hms(limit)}: with more "
+                "cases, narrow LAYOUTS or split the cases over two jobs"]
+    if on_gpu:
+        warnings.append(f"{partition} jobs can wait hours to a day in the queue")
+    return {"build": {k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
+            "layout": {"nodes": 1, "ranks_per_node": procs, "threads_per_rank": threads,
+                       **({"gpus": 1, "device": "gpu"} if on_gpu else {})},
+            "basis": {"match": "none", "run_type": "benchmark", "record_ids": [], "options": [],
+                      "why": why},
+            "job_spec": job_spec,
+            "estimate": {"metric": "wall_s", "value": None, "rough": True, "core_hours_per_unit": None,
+                         "total_wall_s": None, "total_core_hours": round(limit * billed / 3600, 2),
+                         "worst_case_core_hours": round(limit * billed / 3600, 2),
+                         "suggested_duration": _hms(limit)},
+            "memory": None,
+            "benchmark": {"environment": env, "layouts": layouts, "script": "bench_mlmd.sh",
+                          "limit_s": limit, "run_timeout_s": run_timeout},
+            "warnings": warnings}
+
+
 def _layouts_text(rows: list[dict]) -> str:
     by_nodes: dict[int, list[str]] = {}
     for r in sorted(rows, key=lambda r: (r["nodes"], r["metric"]["value"])):
@@ -325,7 +406,74 @@ def _cpu_plan(facility, code, prefix, vals, run_type, build_id, nodes, gpus) -> 
 def plan(facility: str, code: str, run_type: str, system: dict, method: dict | None = None,
          build_id: str | None = None, nodes: int | None = None, optimize: str = "cost",
          steps: int | None = None, hfx_memory_mb: int | None = None,
-         gpus: int | None = None, device: str | None = None, layout: str | None = None) -> dict:
+         gpus: int | None = None, device: str | None = None, layout: str | None = None,
+         compare: bool = True) -> dict:
+    """See launch_plan. `compare` (internal): for a CPU pack with a measured
+    <CODE>_GPU, also plan the other device and add `device_choice`."""
+    result = _plan(facility, code, run_type, system, method, build_id, nodes, optimize, steps,
+                   hfx_memory_mb, gpus, device, layout)
+    if compare and result.get("_gpu_capable"):
+        _add_device_choice(result, facility, code, run_type, system, method, steps, optimize)
+    result.pop("_gpu_capable", None)
+    return result
+
+
+def _add_device_choice(result, facility, code, run_type, system, method, steps, optimize) -> None:
+    """MLMD benchmark gap 2: with timings of the same system on both devices,
+    say which finishes first and how much extra queue wait the GPU can afford.
+    The other device's spec is not included: plan it with device= to get it signed.
+    A GPU plan is compared with the fastest CPU layout (optimize="time"), so the
+    GPU's advantage is not overstated; a CPU plan with the GPU at its own optimize."""
+    on_gpu = result["layout"].get("device") == "gpu"
+    mine = result.get("estimate")
+    if not mine or result["basis"]["match"] != "exact":
+        return
+    model = (result["basis"].get("method") or {}).get("model")
+    alt_method = {**(method or {}), **({"model": model} if model else {})}
+    try:
+        other = plan(facility, code, run_type, system, alt_method, None, None,
+                     "time" if on_gpu else optimize, steps,
+                     None, None, "cpu" if on_gpu else "gpu", None, compare=False)
+    except ValueError:
+        return
+    theirs = other.get("estimate")
+    if not theirs or other["basis"]["match"] != "exact":
+        return
+
+    def side(r):
+        e, lay = r["estimate"], r["layout"]
+        return {"layout": f"{lay['ranks_per_node']}x{lay['threads_per_rank']}"
+                          + (f" + {lay['gpus']} GPU" if lay.get("gpus") else ""),
+                "partition": r["job_spec"]["attributes"].get("queue_name"),
+                "value": e["value"], "metric": e["metric"],
+                "core_hours_per_unit": e["core_hours_per_unit"],
+                "total_wall_s": e["total_wall_s"], "total_core_hours": e["total_core_hours"],
+                "record_id": r["basis"]["record_ids"][0]}
+    cpu, gpu = (other, result) if on_gpu else (result, other)
+    c, g = side(cpu), side(gpu)
+    choice = {"cpu": c, "gpu": g, "speedup_gpu": round(c["value"] / g["value"], 2),
+              # the GPU run finishes first while its extra queue wait stays below this
+              "break_even_wait_fraction": round(1 - g["value"] / c["value"], 3)}
+    if c["total_wall_s"] is not None and g["total_wall_s"] is not None:
+        save = c["total_wall_s"] - g["total_wall_s"]
+        choice["gpu_saves_wall_s"] = round(save, 1)
+        choice["why"] = (f"the GPU run finishes first if it waits in the queue less than "
+                         f"{_hms(int(max(save, 0)))} longer than the CPU run "
+                         f"({choice['break_even_wait_fraction']:.0%} of the CPU run's wall time); "
+                         "HOKUSAI's gpu_i has waited hours to a day (monitoring-jobs notes)")
+    else:
+        choice["why"] = (f"the GPU run finishes first if its extra queue wait stays below "
+                         f"{choice['break_even_wait_fraction']:.0%} of the CPU run's wall time; "
+                         "pass steps for the times")
+    choice["how"] = (f"this plan is for {'gpu' if on_gpu else 'cpu'}; call launch_plan with "
+                     f"device=\"{'cpu' if on_gpu else 'gpu'}\" for the other one's signed job_spec")
+    result["device_choice"] = choice
+
+
+def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | None = None,
+          build_id: str | None = None, nodes: int | None = None, optimize: str = "cost",
+          steps: int | None = None, hfx_memory_mb: int | None = None,
+          gpus: int | None = None, device: str | None = None, layout: str | None = None) -> dict:
     if device not in (None, "gpu", "cpu"):
         raise ValueError('device must be "gpu" or "cpu"')
     if run_type not in RUN_TYPES:
@@ -348,6 +496,9 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
     launch = vals.get(f"{prefix}_LAUNCH")
     if not isinstance(launch, dict):
         raise ValueError(f"{facility}'s {code} pack values have no {prefix}_LAUNCH template")
+    if run_type == "benchmark" and isinstance(vals.get(f"{prefix}_BENCH"), dict):
+        return _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout,
+                                    gpus, device)
     if (layout is not None or run_type == "benchmark") and (gpus or device or vals.get(f"{prefix}_GPUS_PER_NODE")):
         raise ValueError(f"layout= and run_type=\"benchmark\" are for CPU packs; {facility}'s {code} plan "
                          "takes neither with gpus or device")
@@ -357,21 +508,38 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
         if device == "cpu":
             return _cpu_plan(facility, code, prefix, vals, run_type, build_id, nodes, gpus)
         return _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, gpus)
-    if device == "gpu":
-        raise ValueError(f"{facility}'s {code} pack is a CPU pack (no {prefix}_GPUS_PER_NODE); drop device")
-    if gpus:
-        raise ValueError(f"{facility}'s {code} pack is a CPU pack (no {prefix}_GPUS_PER_NODE); drop gpus")
-    cores = int(vals[f"{prefix}_CORES_PER_NODE"])
-    partial = bool(vals.get(f"{prefix}_PARTIAL_NODE"))
-    partition = vals.get(f"{prefix}_PARTITION")
-    build = packs.resolve_build(facility, code, build_id)
+    # a CPU pack may also have a measured GPU layout (lammps: MLMD on one GPU, gap 2)
+    gpu_cfg = vals.get(f"{prefix}_GPU") if isinstance(vals.get(f"{prefix}_GPU"), dict) else None
+    if device == "gpu" and not gpu_cfg:
+        raise ValueError(f"{facility}'s {code} pack is a CPU pack (no {prefix}_GPUS_PER_NODE or "
+                         f"{prefix}_GPU); drop device")
+    if gpus and device != "gpu":
+        raise ValueError(f"{facility}'s {code} pack is a CPU pack (no {prefix}_GPUS_PER_NODE); drop gpus"
+                         + (' or pass device="gpu"' if gpu_cfg else ""))
+    on_gpu = device == "gpu"
+    if on_gpu:
+        gpus = 1 if gpus is None else gpus
+        if gpus != 1:
+            raise ValueError(f"{facility}'s {prefix}_GPU plans one GPU per run, as measured; gpus={gpus} "
+                             "is not timed (one run per GPU: submit several jobs)")
+        if nodes not in (None, 1):
+            raise ValueError(f"a {code} GPU run is one GPU on one node; nodes={nodes} is not possible")
+        cores, partial = int(gpu_cfg["cores_per_gpu"]), False
+        partition, launch = gpu_cfg["partition"], gpu_cfg["launch"]
+        build = packs.resolve_build(facility, code, build_id or gpu_cfg.get("build_id"))
+    else:
+        cores = int(vals[f"{prefix}_CORES_PER_NODE"])
+        partial = bool(vals.get(f"{prefix}_PARTIAL_NODE"))
+        partition = vals.get(f"{prefix}_PARTITION")
+        build = packs.resolve_build(facility, code, build_id)
     warnings = []
 
     replaced = records.superseded(facility, "benchmarks")   # G33: corrected records
     every = [r for r in records.query(facility, "benchmarks", {"code": code})
              if r.get("valid") and r["id"] not in replaced
              and (_used(r) <= cores if partial else _used(r) == cores)
-             and (partition is None or r["partition"] == partition)]
+             and (partition is None or r["partition"] == partition)
+             and (r["method"].get("device") or "cpu") == ("gpu" if on_gpu else "cpu")]
     label = system.get("label")
     newest = lambda g: max(str(r["date"]) for r in g)
 
@@ -534,6 +702,15 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
             if partial and used < cores:
                 warnings.append(f"layout {R}x{T} uses {used} of {cores} cores per node: the job is "
                                 f"billed for {used}, and the other cores may go to another job")
+                if chosen["method"].get("model"):
+                    fastest = min(group, key=lambda r: r["metric"]["value"])
+                    warnings.append(
+                        f"the timing assumes the rest of the node is quiet: an MLMD leg sharing an "
+                        f"{partition} node ran at about half speed (cycle D1, 2026-11-29). For a long "
+                        "run prefer the fastest layout (optimize=\"time\""
+                        + (f": {fastest['ranks_per_node']}x{fastest['threads_per_rank']}, "
+                           f"{fastest['metric']['value']:.3g} s/step" if fastest is not chosen else "")
+                        + ") or watch steps/h in the log")
             estimate = {"metric": "s_per_step" if from_sp else chosen["metric"]["name"], "value": v,
                         "rough": match != "exact" or from_sp,
                         "core_hours_per_unit": round(unit_ch, 4),
@@ -542,7 +719,7 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
                         "suggested_duration": _duration(total) if total is not None else None}
     else:
         fallback = [r for r in every if r["run_type"] == run_type] or every
-        default = vals.get(f"{prefix}_DEFAULT_LAYOUT")
+        default = f"1x{cores}" if on_gpu else vals.get(f"{prefix}_DEFAULT_LAYOUT")
         default_layout = None
         if not fallback and default:
             R, T = (int(x) for x in str(default).split("x"))
@@ -557,7 +734,8 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
             default_layout = "generic"
         if default_layout == "pack":
             why = (f"no {code} timing is recorded on {facility}; {R}x{T} is the pack's default layout "
-                   f"({prefix}_DEFAULT_LAYOUT)")
+                   + (f"(one GPU and its {cores} cores, {prefix}_GPU)" if on_gpu
+                      else f"({prefix}_DEFAULT_LAYOUT)"))
             warnings.append(f"no {code} timing recorded; layout from the pack default, no estimate")
         elif default_layout == "generic":
             why = (f"no {code} timing is recorded on {facility} at all (a new facility?): {R}x{T} on "
@@ -610,9 +788,14 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
     subs = {k: v for k, v in vals.items() if not isinstance(v, (dict, list))}
     subs.update(R=R, T=T, N=nodes, env_script=build["env_script"])
     job_spec = {**_fill(launch, subs),
-                "resources": {"node_count": nodes, "processes_per_node": R, "cpu_cores_per_process": T},
+                "resources": {"node_count": nodes, "processes_per_node": R, "cpu_cores_per_process": T,
+                              **({"gpus": gpus} if on_gpu else {})},
                 "attributes": {"queue_name": partition} if partition else {}}
+    lay = {"nodes": nodes, "ranks_per_node": R, "threads_per_rank": T}
+    if on_gpu:
+        lay.update(gpus=gpus, device="gpu")
+        warnings.append(f"one GPU is billed as {cores} cores; {partition} jobs can wait hours to a day "
+                        "in the queue: compare device_choice with the CPU plan before a short run")
     return {"build": {k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
-            "layout": {"nodes": nodes, "ranks_per_node": R, "threads_per_rank": T},
-            "basis": basis, "job_spec": job_spec, "estimate": estimate, "memory": memory,
-            "warnings": warnings}
+            "layout": lay, "basis": basis, "job_spec": job_spec, "estimate": estimate, "memory": memory,
+            "warnings": warnings, "_gpu_capable": bool(gpu_cfg) and run_type in ("md_step", "single_point")}

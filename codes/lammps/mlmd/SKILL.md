@@ -23,7 +23,7 @@ structure) and the cost, and wait for permission before any submit.
   `lammps_make_input`, `lammps_parse_log`, `plumed_make_input` (the hyogo
   server; local), `launch_plan`, `fs_ls`, `fs_mkdir`, `fs_upload`,
   `render_job_script`, `submit_job`, `get_job_status`, `fs_tail`,
-  `fs_download`, `records_append`.
+  `fs_download`, `records_append`, `lammps_bench_records`.
 - **Preconditions:** a LAMMPS-metatomic build in `software_registry`
   (`{{SLUG}}-records`); the user's approval of the run table and cost.
 - **Done when:** every run ended (log finished, no `ERROR`, finite thermo),
@@ -101,6 +101,11 @@ launch_plan(facility="{{SLUG}}", code="lammps", run_type="md_step",
 
 Quote `estimate` and `basis.match`; with no `md_step` record for a
 similar system, say the walltime is a guess and keep the first run short.
+Where a GPU run of the system is timed, the plan carries `device_choice`:
+tell the user both times, the speedup and `why` (the GPU finishes first
+only while its extra queue wait stays under `gpu_saves_wall_s`), and
+plan again with `device="gpu"` if they pick it. A layout on part of a
+node warns that its timing assumed a quiet node: for a long run say so.
 One run per folder: `fs_ls` the folder first, it must not exist or be
 empty (two sessions once submitted the same run into one folder 35 s
 apart). Then `fs_mkdir`, `fs_upload` `start.data`, the input and (if
@@ -108,6 +113,23 @@ any) the PLUMED file, merge `launch_plan`'s `job_spec` into the spec,
 `render_job_script` (show it), `submit_job`. The run script should end
 by printing `grep -c "ITEM: TIMESTEP" frames.dump` and the `Loop time`
 line, so `fs_tail` of the job output answers "did it finish" alone.
+
+### No timing for this system: benchmark first
+
+One job times every case at every layout; don't write a driver script.
+Per case, `lammps_make_input(mode="time", steps={"warm": n, "timed": m})`
+(`ensemble="npt"` for an NPT timing, warm-up included; for a cpu-vs-cuda
+check, `mode="single_point"`: its `forces.dump` goes through yagura
+`structure_to_extxyz` and `labels_compare(pair="index")`). Upload each as
+`<bench>/cases/<case>/in.lmp` with its data file, and this skill's
+`scripts/bench_mlmd.sh` to `<bench>/`. Then
+`launch_plan(code="lammps", run_type="benchmark", system=...)` (CPU: a node
+to itself, layouts like 1x56, 1x28, 2x1x56 = two copies side by side;
+`device="gpu"`: one GPU), submit its `job_spec` with
+`executable="bash bench_mlmd.sh"` in `<bench>/`, and when it ends:
+`lammps_bench_records(cases={<case>: <system block>}, method=...,
+bench_dir=<bench>, device=..., job_ids=[...])` appends one record per case
+and layout. Plan again: the estimate is now exact.
 
 ## 4. Read the run
 

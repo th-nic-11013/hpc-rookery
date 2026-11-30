@@ -10,6 +10,7 @@
 - **Band groups (VASP)** — the MPI ranks split into teams that each work on a share of the bands: ranks / (KPAR × NCORE). VASP silently rounds NBANDS up to a multiple of it, so a new NCORE can change the band count; `vasp_make_incar` checks it.
 - **Block averaging** — splitting a run into consecutive blocks and using the spread between block results as the error, so correlated frames aren't counted as independent.
 - **Block hold-out** — keep whole time windows of a run (e.g. its last 50 ps) out of training, because MD frames 25 fs apart are near copies and a random split would leak.
+- **Break-even queue wait** — how much longer a GPU job may wait in the queue than the CPU job and still finish first: CPU wall time minus GPU wall time (`launch_plan`'s `device_choice`).
 - **CBMC** — configurational-bias Monte Carlo: a molecule is inserted or regrown by trying several positions and orientations and picking one by its Boltzmann weight, so insertions into crowded pores still get accepted.
 - **CFCMC** — continuous fractional component Monte Carlo: a molecule is inserted gradually (its interactions scaled by λ from 0 to 1) instead of all at once, so insertions into dense or strongly binding pores (water in a MOF) still get accepted.
 - **Collective variable (CV)** — one number that summarises a configuration (a distance, a torsion angle, a coordination number), chosen so it tells apart the states you care about.

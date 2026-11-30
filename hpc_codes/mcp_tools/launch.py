@@ -72,7 +72,19 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
     - a partial-node pack (lammps: MLIP MD) may use fewer cores than the
       node has; the cost counts the cores used, optimize="cost" picks the
       fewest core-seconds per step, and a warning says the node is shared.
-      With nothing recorded it returns the pack's default layout.
+      With nothing recorded it returns the pack's default layout. An MLIP
+      layout on part of a node also warns that its timing assumed a quiet
+      node (a shared one ran MLMD at half speed) and names the fastest.
+      Where the facility measured one GPU (<CODE>_GPU, lammps on HOKUSAI),
+      device="gpu" plans that run from the GPU timings (one GPU and the
+      cores it is billed as, `resources.gpus` 1), and an md_step or
+      single_point plan with exact timings on both devices adds
+      `device_choice`: {cpu, gpu (layout, partition, value,
+      core_hours_per_unit, total_wall_s, total_core_hours, record_id),
+      speedup_gpu, break_even_wait_fraction, gpu_saves_wall_s (with steps),
+      why, how}: the GPU run finishes first while its extra queue wait stays
+      below gpu_saves_wall_s. Tell the user both, with the GPU queue's
+      usual wait; plan again with the other device for its signed spec.
     - a GPU pack (mace: training, replay selection) takes `gpus`: one
       process per GPU on one node, each with the cores a GPU is billed
       as. No timing is recorded for GPU runs, so `estimate` is null and
@@ -108,6 +120,7 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
     Returns {"build", "layout", "basis": {match, run_type, why, record_ids,
     options: [per node count: layout, value, core_hours_per_unit,
     efficiency, memory (hybrids)]}, "job_spec", "estimate" | null,
+    "device_choice" (see above, when both devices are timed),
     "memory": {eri_total_mib, eri_per_rank_mib, est_peak_mib_per_rank,
     limit_mib_per_rank, fits, suggested_hfx_memory_mb, record_id, rough}
     | null, "warnings"}, plus "benchmark": {environment, smoke_layouts,
@@ -138,8 +151,10 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
         hfx_memory_mb: the HFX MAX_MEMORY per MPI rank the input will use
             (cp2k_make_input's hfx.memory_mb, 3000 by default there), to
             check the integrals fit in it.
-        gpus: GPUs for a GPU pack (default 1); refused for a CPU pack.
-        device: "cpu" to run a GPU pack's job (mace: training, replay
+        gpus: GPUs for a GPU pack (default 1); with device="gpu" on a CPU
+            pack with <CODE>_GPU, only 1; otherwise refused for a CPU pack.
+        device: "gpu" for a CPU pack's measured GPU run (lammps MLMD);
+            "cpu" to run a GPU pack's job (mace: training, replay
             selection) on CPU nodes; omit (or "gpu") for GPUs.
         layout: "<ranks per node>x<threads per rank>", e.g. "16x7", with
             nodes: use that recorded layout (see above); omit to choose.
