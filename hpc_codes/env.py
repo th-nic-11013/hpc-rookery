@@ -256,17 +256,42 @@ def check(facility: str, packages, target: str = "cluster", code: str | None = N
     return out
 
 
+# Where uv's own installer puts it, tried when uv is not on this server's PATH (a kairo server's PATH is the
+# machine's hpc_path, which may leave out ~/.local/bin: live-seva-min-1, 2026-11-30).
+UV_HOME_SPOTS = ("~/.local/bin/uv", "~/.cargo/bin/uv")
+
+
+def find_uv() -> tuple[str | None, str | None]:
+    """(path to uv, how it was found) or (None, None). PATH first, then UV_HOME_SPOTS."""
+    uv = shutil.which("uv")
+    if uv:
+        return uv, "PATH"
+    for spot in UV_HOME_SPOTS:
+        p = Path(os.path.expanduser(spot))
+        if p.is_file() and os.access(p, os.X_OK):
+            return str(p), f"{spot} (not on the server PATH)"
+    return None, None
+
+
 def _plan(facility, target, where, got, missing, internet_ok, why) -> dict:
     specs = [s["spec"] for s in missing]
     blocked = None
+    installer = None
     if target == "local":
-        uv = shutil.which("uv")
+        uv, found = find_uv()
         if uv:
             argv = [uv, "pip", "install", "--python", where["python"], *specs]
+            installer = {"name": "uv", "path": uv, "found": found}
         elif got.get("pip"):
             argv = [where["python"], "-m", "pip", "install", *specs]
+            installer = {"name": "pip", "path": where["python"], "found": "the target interpreter"}
         else:
-            argv, blocked = None, f"no installer: uv is not on PATH and {where['python']} has no pip"
+            searched = os.environ.get("PATH", "")
+            argv, blocked = None, (
+                f"no installer: uv is not on the server PATH ({searched}) nor in "
+                f"{', '.join(UV_HOME_SPOTS)}, and {where['python']} has no pip. Fix: add uv's folder "
+                "(e.g. ~/.local/bin) to hpc_path in the kairo machine's ~/.kairo/machine.json, "
+                "relaunch, and run env_check again")
         command = shlex.join(argv) if argv else None
     else:
         argv = None
@@ -277,8 +302,8 @@ def _plan(facility, target, where, got, missing, internet_ok, why) -> dict:
             blocked = (f"{facility}'s login node has no internet: install by hand through a wheelhouse "
                        "(download here, fs_upload, pip install --no-index --find-links)")
     plan = {"facility": facility, "target": target, "where": where, "packages": specs, "argv": argv,
-            "command": command, "size": _size(missing), "why": why or "", "made": now(),
-            "blocked": blocked}
+            "command": command, "installer": installer, "size": _size(missing), "why": why or "",
+            "made": now(), "blocked": blocked}
     if not blocked:
         plan["signature"] = sign(plan)
     plan["notice"] = notice(plan)
@@ -299,6 +324,9 @@ def notice(plan: dict) -> str:
     lines = [f"Missing software: {', '.join(plan['packages'])}",
              f"Where: {where}", f"How big: {big}",
              f"Command: {plan['command'] or '(none)'}"]
+    inst = plan.get("installer") or {}
+    if inst.get("found", "PATH") not in ("PATH", "the target interpreter"):
+        lines.append(f"Installer: {inst['name']} found at {inst['found']}")
     if plan.get("why"):
         lines.append(f"Needed for: {plan['why']}")
     lines.append(f"Blocked: {plan['blocked']}" if plan.get("blocked")
