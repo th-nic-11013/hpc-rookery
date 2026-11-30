@@ -159,7 +159,11 @@ def command(root: str, lay: dict, queue: bool, max_frames: int) -> str:
     awk_begin = "BEGIN { " + "; ".join(f'{k} = ENVIRON["HPC_CAMPAIGN_{k}"]' for k in awk_vars) + " }\n"
     queue_part = ('if command -v squeue >/dev/null 2>&1 && Q=$(squeue -h -u "$USER" -o %A 2>/dev/null); then '
                   'echo QOK; for j in $Q; do echo "Q $j"; done; fi; ') if queue else ""
+    # LC_ALL=C: in a UTF-8 locale bash 3.2 (macOS), BSD find and some awks collate ranges, so the
+    # default group_glob [A-Z]* also matched lowercase folders (logs/, hostfiles/) as groups.
+    # LC_ALL, not LC_COLLATE, because a login shell's LC_ALL would override LC_COLLATE.
     return (
+        "export LC_ALL=C; "
         f"cd {quote_path(root)} 2>/dev/null || {{ echo HPC_CAMPAIGN_NOROOT; exit 0; }}; "
         "shopt -s nullglob; "
         f"G={q(lay['group_glob'])}; F={q(lay['frame_glob'])}; SD=({' '.join(q(d) for d in dirs)}); "
