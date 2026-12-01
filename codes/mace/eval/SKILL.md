@@ -42,16 +42,20 @@ and leaves D3 in the force and stress errors (upper bounds).
 frame and writes `<name>.predictions.json` (energy, forces, stress, the
 model's E0s, keyed by `source_sha256` and the atoms in file order). It
 adds and subtracts nothing. `--dispersion` states what the models'
-energies contain: `none` or `included`; there is no default.
+energies contain: `none` or `included`; there is no default. Score
+one model per job (job `eval-<name>-<model>`, all in one folder: each
+writes its own predictions file) unless the facility notes say
+otherwise or the user asks for several `--model`s in one job; the
+compare reads every `<model>.predictions.json` together afterwards.
 
 ```text
 fs_mkdir("{{MACE_WORK_DIR}}/eval-<name>")
 fs_upload(local_path="labels.extxyz", remote_path="{{MACE_WORK_DIR}}/eval-<name>/labels.extxyz")
 fs_upload(local_path="<this skill>/scripts/predict.py", remote_path="{{MACE_WORK_DIR}}/eval-<name>/predict.py")
-spec = {"name": "eval-<name>", "directory": "{{MACE_WORK_DIR}}/eval-<name>",
+spec = {"name": "eval-<name>-<model>", "directory": "{{MACE_WORK_DIR}}/eval-<name>",
         "pre_launch": "source <the mace build's env_script>",
         "executable": "python predict.py labels.extxyz --out-dir . --dispersion none "
-                      "--model <name>=<model path> [--model ...]",
+                      "--model <model>=<model path>",   # one per job
         ... CPU or GPU resources: the facility notes below ...}
 render_job_script(facility="{{SLUG}}", spec=spec)     # show it, ask
 submit_job(facility="{{SLUG}}", spec=spec)

@@ -67,8 +67,9 @@ cp2k_make_input("sp", <labels' functional>, <that subsys>, <labels' kinds>,
 
 Run the free atom's ground-state multiplicity (H 2, C 3, N 4, O 3, Zr 3)
 and at least one other, and repeat the heaviest elements' lowest state in
-a 20 A box. `cp2k_check_input` each, run them in one CPU job (each is a
-few minutes), `fs_download` the `.out` files, then:
+a 20 A box. `cp2k_check_input` each, run each in its own CPU job (each is a few
+minutes; all in one job only when the user asks for packing),
+`fs_download` the `.out` files, then:
 
 ```text
 cp2k_make_e0s(runs=[{"out": ..., "inp": ..., "subsys": ...}, ...],
@@ -195,9 +196,12 @@ against it: one unbound CPU run here looked 7x slower than the hardware is.
   - **The node to yourself** (`exclusive_node_use`), or neighbours'
     jobs slow yours; record the binding (`cpuinfo.txt` from `lscpu` and
     `taskset -cp $$`, or `OMP_DISPLAY_AFFINITY=TRUE`).
-  - **Several runs per node** (committee members, a scan): one `srun
-    --exact -n1 -c<threads> --mem=<share> --cpu-bind=cores` step each,
-    then `wait`. Two runs, one per socket, each kept full speed.
+  - **One run per job** (each committee member, each point of a scan):
+    with the node to itself, each job is billed for the whole node, so
+    say so in the cost. Several runs in one job (one `srun --exact -n1
+    -c<threads> --mem=<share> --cpu-bind=cores` step each, then `wait`)
+    only when the user asks for packing; measured: two runs, one per
+    socket, each kept full speed.
   - **Memory:** at least 1.5x the measured peak per run (`sacct
     MaxRSS`); it grows with the batch (12 GB at batch 1, 36 GB at batch
     16 for 456-atom frames), so a default of 1 GB per core is too little.

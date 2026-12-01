@@ -70,9 +70,9 @@ raspa_make_input(framework_path="prim.extxyz", mode="nvt", out_dir="place/N15-s1
 
 Read its `warnings` and `types` (every atom typed, net charge ~0). Upload
 each folder as it is (`fs_mkdir`, `fs_upload` of its files), then one job
-runs the folders side by side, one core each (`OMP_NUM_THREADS=1`;
-`raspa3` in each folder, after `source ~/software/mlip/2026.10/raspa3/raspa3_env.sh`): the facility
-notes have the script. Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <the largest N of the batch>}, method={"interface": "RASPA3 nvt"}, cycles={"init": ..., "equil": ..., "prod": ...}, runs=<folders>)`. It gives the threads, the cores (runs x threads, one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. `render_job_script` (show it), ask, `submit_job`.
+per folder, one core (`OMP_NUM_THREADS=1`; `raspa3` in the folder, after
+`source ~/software/mlip/2026.10/raspa3/raspa3_env.sh`). Several folders side by side in one job
+only when the user asks for packing: the facility notes have that script. Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <its N>}, method={"interface": "RASPA3 nvt"}, cycles={"init": ..., "equil": ..., "prod": ...})` (a packed job the user asked for: the largest N of the batch and `runs=<folders>`). It gives the threads, the cores (one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. `render_job_script` (show it), ask, `submit_job`.
 
 ## 3. Read and check
 
@@ -101,9 +101,10 @@ reported and dropped, not patched.
   libblas/liblapack (`software_registry` `raspa3-3.0.30-other-cpu-prebuilt`,
   jobs 9820144/9820145). `source ~/software/mlip/2026.10/raspa3/raspa3_env.sh`
   before `raspa3`.
-- **Layout:** partition `mpc`, one core per run folder; several folders in
-  one job, side by side (a placement run in a 114-atom cell with ≤ 30 waters
-  takes minutes; 15 runs ≈ 1 core-h, an estimate, not yet measured):
+- **Layout:** partition `mpc`, one job per run folder, 1 core, 1 GB, 1 h
+  (a placement run in a 114-atom cell with ≤ 30 waters takes minutes;
+  15 runs ≈ 1 core-h, an estimate, not yet measured). Only when the user
+  asks for packing, several folders side by side in one job:
 
 ```bash
 source ~/software/mlip/2026.10/raspa3/raspa3_env.sh
@@ -113,5 +114,5 @@ wait
 grep -L "Simulation finished" N*-s*/output/output_*.txt   # unfinished runs, if any
 ```
 
-  Request one core per folder (`ntasks=1`, `cpus_per_task` = folders),
-  1 GB per core and 1 h.
+  The packed job requests one core per folder (`ntasks=1`,
+  `cpus_per_task` = folders), 1 GB per core and 1 h.

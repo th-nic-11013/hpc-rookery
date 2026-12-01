@@ -120,12 +120,12 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
     is refused.
 
     run_type="mc_step" (raspa: a GCMC point, a TMMC window, a fixed-N
-    placement) plans one Monte Carlo run, or `runs` points side by side in
-    one job (the largest loading of the batch in system["molecules"]): one
-    process of T threads per point on one node (`cpu_cores_per_process` =
-    runs x T), no launcher; the executable is raspa3 in the point's folder,
-    or a loop starting raspa3 in each folder in the background and then
-    `wait`. The timing is seconds per MC step from the record of the same
+    placement) plans one Monte Carlo run, one job per point: one process of
+    T threads on one node, no launcher; the executable is raspa3 in the
+    point's folder. Only when the user asks for packing, `runs` points side
+    by side in one job (the largest loading of the batch in
+    system["molecules"], `cpu_cores_per_process` = runs x T, a loop starting
+    raspa3 in each folder in the background and then `wait`). The timing is seconds per MC step from the record of the same
     label and method (method.interface "RASPA3 gcmc" / "tmmc" / "nvt" /
     "npt", method.model the force field) whose production molecules are
     nearest system["molecules"] (`basis.options`: per thread count); the
@@ -183,7 +183,8 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
         cycles: mc_step only: {"init": ..., "equil": ..., "prod": ...} (the
             input's cycles; a continuation with no initialization: init 0)
             or one total. Without it no total estimate.
-        runs: mc_step only: points side by side in one job (default 1).
+        runs: mc_step only: points side by side in one job (default 1, one
+            point per job; more only when the user asked for packing).
     """
     result = launch.plan(facility, code, run_type, system, method, build_id, nodes,
                          optimize, steps, hfx_memory_mb, gpus, device, layout, cycles, runs)

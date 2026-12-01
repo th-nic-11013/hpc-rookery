@@ -119,7 +119,11 @@ folder and job, each starting from an earlier leg's `md.restart.final`
 - A long leg goes on a node of its own: a leg sharing a node ran at half
   speed (cycle D1, 2026-11-29). `launch_plan` with `steps` does this itself
   where the pack sets `LAMMPS_EXCLUSIVE_FROM_S` (`exclusive_node_use`,
-  billed for every core). Check steps/h in the log after the first hour.
+  billed for every core): each separate leg is billed for its whole node,
+  so N legs cost N nodes. Check steps/h in the log after the first hour.
+- One leg per job, always (also independent runs: each seed, temperature
+  or pressure of a scan). Two copies side by side in one job only when the
+  user asks for packing.
 - "Is the cycle reversible?" is answered per leg end by `framework_check`
   against the start structure (hard frames, metal-O coordination),
   `trajectory_rdf` peak positions, `linker_orientation` (ring flips) and
@@ -140,7 +144,7 @@ only while its extra queue wait stays under `gpu_saves_wall_s`), and
 plan again with `device="gpu"` if they pick it. A layout on part of a
 node warns that its timing assumed a quiet node; a long leg is planned on
 the node alone and billed for all of it: tell the user the cost.
-One run per folder: `fs_ls` the folder first, it must not exist or be
+One run per folder and per job: `fs_ls` the folder first, it must not exist or be
 empty (two sessions once submitted the same run into one folder 35 s
 apart). Then `fs_mkdir`, `fs_upload` `start.data`, the input and (if
 any) the PLUMED file, merge `launch_plan`'s `job_spec` into the spec,
