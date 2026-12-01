@@ -31,6 +31,15 @@ core, no launcher (the scripts launch each run), a walltime from the stage
 scripts' timeouts and the pack's smoke and scan layouts, and the settings
 bench_job.sh reads from the environment. layout="RxT" (with nodes) picks
 one of the matched system's valid recorded layouts instead of the best one.
+
+run_type "mc_step" plans a Monte Carlo point (RASPA3: GCMC, a TMMC window, a
+fixed-N placement) or a batch of points run side by side in one job (`runs`):
+one process of T threads per point on one node, no launcher. The timing is
+seconds per MC step (flat for one box and move set, unlike seconds per cycle),
+from the record of the same label and method (force field, "RASPA3 <mode>")
+whose production molecules are nearest system["molecules"]; the walltime is
+cycles x max(20, molecules) steps x that, capped at <CODE>_MAX_WALL_S with the
+cycles that fit in one job.
 """
 import math
 import re
@@ -39,7 +48,8 @@ from collections import Counter
 from hpc_agent_core import config
 from hpc_codes import packs, records
 
-RUN_TYPES = ("aimd_step", "md_step", "single_point", "geo_opt", "cell_opt", "train", "benchmark")
+RUN_TYPES = ("aimd_step", "md_step", "single_point", "geo_opt", "cell_opt", "train", "benchmark",
+             "mc_step")
 SIMILAR_ATOMS = 0.30      # a "similar" system has atoms within +-30 %
 MIN_EFFICIENCY = 0.7      # optimize="time" won't buy speed below this
 MEM_HEADROOM = 0.9        # a rank may use this share of its slice of node memory
@@ -61,6 +71,12 @@ DURATION_FLOOR_S = 1800
 #: a run's suggested walltime (_duration) is rounded up to this step: 15 min, so a
 #: short single point is not billed a 30-min worst case (1 HOKUSAI node: 28 core-h, not 56)
 DURATION_STEP_S = 900
+#: mc_step: an MC cycle is max(20, N) MC steps (RASPA's convention); a recorded N
+#: further than this factor (in steps per cycle) from the asked one makes the time rough
+MC_MIN_STEPS_PER_CYCLE = 20
+MC_ROUGH_FACTOR = 2.0
+MC_STAGES = {"init": "init", "initialization": "init", "equil": "equil", "equilibration": "equil",
+             "prod": "prod", "production": "prod"}
 
 
 def _method_key(r: dict) -> tuple:
@@ -406,15 +422,175 @@ def _cpu_plan(facility, code, prefix, vals, run_type, build_id, nodes, gpus) -> 
             "job_spec": job_spec, "estimate": None, "memory": None, "warnings": warnings}
 
 
+def _mc_cycles(cycles) -> dict | None:
+    """cycles as {"init", "equil", "prod"} (RASPA3's three stages; long names too) or one total."""
+    if cycles is None:
+        return None
+    if isinstance(cycles, int) and not isinstance(cycles, bool):
+        if cycles < 1:
+            raise ValueError("cycles must be at least 1")
+        return {"total": cycles}
+    if not isinstance(cycles, dict) or not cycles:
+        raise ValueError('cycles is {"init": 5000, "equil": 15000, "prod": 60000} (the input\'s '
+                         "initialization, equilibration and production cycles) or one total")
+    out = {}
+    for k, v in cycles.items():
+        stage = MC_STAGES.get(str(k).lower())
+        if stage is None:
+            raise ValueError(f"cycles: unknown stage {k!r}; use init, equil and prod")
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            raise ValueError(f"cycles[{k!r}] must be a whole number of cycles (0 or more): {v!r}")
+        out[stage] = out.get(stage, 0) + v
+    if not sum(out.values()):
+        raise ValueError("cycles add up to 0")
+    return out
+
+
+def _mc_plan(facility, code, prefix, vals, launch, system, method, build_id, nodes, optimize,
+             steps, cycles, runs, gpus, device, layout) -> dict:
+    """A Monte Carlo point (or `runs` points side by side): one process of T threads per
+    point, on one node, timed in seconds per MC step from the nearest recorded loading."""
+    if gpus or device or layout is not None:
+        raise ValueError(f'run_type="mc_step" takes no gpus, device or layout: the threads come from '
+                         f"{facility}'s {code} records (or {prefix}_DEFAULT_LAYOUT)")
+    if nodes not in (None, 1):
+        raise ValueError(f"an MC run is one process on one node; nodes={nodes} is not possible "
+                         "(several points: runs=<points side by side>)")
+    n_mol = system.get("molecules")
+    if isinstance(n_mol, bool) or not isinstance(n_mol, (int, float)) or n_mol < 0:
+        raise ValueError('run_type="mc_step" needs system["molecules"]: the most molecules the run will '
+                         "hold (an adsorption point: the loading you expect; a desorption point or a "
+                         "filled box: the filled count; a TMMC window: its upper N; placement: N)")
+    cyc = _mc_cycles(cycles)
+    if steps is not None and cyc is not None:
+        raise ValueError("give cycles (the input's) or steps (MC steps in all), not both")
+    if steps is not None and steps < 1:
+        raise ValueError("steps must be at least 1")
+    runs = 1 if runs is None else runs
+    if isinstance(runs, bool) or not isinstance(runs, int) or runs < 1:
+        raise ValueError("runs is how many points run side by side in the job (1 or more)")
+    cores = int(vals[f"{prefix}_CORES_PER_NODE"])
+    partition = vals.get(f"{prefix}_PARTITION")
+    build = packs.resolve_build(facility, code, build_id)
+    spc = lambda n: max(MC_MIN_STEPS_PER_CYCLE, float(n))
+    label = system.get("label")
+    warnings = []
+
+    replaced = records.superseded(facility, "benchmarks")
+    every = [r for r in records.query(facility, "benchmarks", {"code": code})
+             if r.get("valid") and r["id"] not in replaced and r["run_type"] == "mc_step"
+             and (partition is None or r["partition"] == partition)]
+    exact = [r for r in every if label and _same(r["system"]["label"], label)
+             and all(_method_matches(r["method"], k, v) for k, v in (method or {}).items())]
+    chosen, estimate, options = None, None, []
+    if exact:
+        variants = {(r["method"].get("model"), r["method"].get("interface")) for r in exact}
+        if len(variants) > 1:
+            raise ValueError(f"{label} is recorded with {len(variants)} methods: "
+                             + "; ".join(f"model {m!r}, interface {i!r}" for m, i in sorted(variants))
+                             + '. Pass method (e.g. {"interface": "RASPA3 gcmc"}) to choose.')
+        mol = lambda r: float((r.get("extra") or {}).get("molecules") or 0)
+        # nearest by loading itself (below 20 molecules every cycle is 20 steps, so steps
+        # per cycle can't tell N=2 from N=15); rough by steps per cycle
+        dist = lambda r: abs(math.log((mol(r) + 1) / (n_mol + 1)))
+        by_t: dict[int, list[dict]] = {}
+        for r in exact:
+            by_t.setdefault(r["threads_per_rank"], []).append(r)
+        # nearest loading first; a tie goes to the more loaded (slower, safer) record
+        near = {t: min(rs, key=lambda r: (dist(r), -mol(r), -r["metric"]["value"]))
+                for t, rs in by_t.items()}
+        options = [{"layout": f"1x{t}", "value": r["metric"]["value"], "molecules": mol(r),
+                    "core_hours_per_unit": round(r["metric"]["value"] * t / 3600, 9),
+                    "record_id": r["id"]} for t, r in sorted(near.items())]
+        chosen = min(near.values(), key=(lambda r: (r["metric"]["value"] * r["threads_per_rank"],
+                                                   r["threads_per_rank"])) if optimize == "cost"
+                     else (lambda r: (r["metric"]["value"], r["threads_per_rank"])))
+        T = chosen["threads_per_rank"]
+        v = chosen["metric"]["value"]
+        rough = max(spc(mol(chosen)), spc(n_mol)) / min(spc(mol(chosen)), spc(n_mol)) > MC_ROUGH_FACTOR
+        recorded = sorted({mol(r) for r in by_t[T]})
+        if rough:
+            warnings.append(f"no {label} record near {n_mol:g} molecules at 1x{T} (recorded: "
+                            + ", ".join(f"{x:g}" for x in recorded) + f"); the time per MC step of the "
+                            f"nearest ({mol(chosen):g}) is used, so the estimate is rough")
+        total_steps = steps if steps is not None else (
+            round(sum(cyc.values()) * spc(n_mol)) if cyc else None)
+        total = v * total_steps if total_steps else None
+        estimate = {"metric": "s_per_step", "value": v, "rough": rough,
+                    "steps_per_cycle": int(spc(n_mol)), "mc_steps": total_steps,
+                    "core_hours_per_unit": round(v * T / 3600, 9),
+                    "total_wall_s": round(total, 1) if total is not None else None,
+                    "total_core_hours": round(total * runs * T / 3600, 2) if total is not None else None,
+                    "suggested_duration": _duration(total) if total is not None else None}
+        max_wall = vals.get(f"{prefix}_MAX_WALL_S")
+        if total is not None and max_wall:
+            want = math.ceil((total * 1.5 + 600) / DURATION_STEP_S) * DURATION_STEP_S
+            if want > int(max_wall):
+                fit = max(int((int(max_wall) - 600) / 1.5 / v / spc(n_mol)), 0)
+                estimate["suggested_duration"] = _hms(int(max_wall))
+                estimate["cycles_per_job"] = fit
+                stages = (f" ({cyc.get('init', 0)} init + {cyc.get('equil', 0)} equil leave "
+                          f"{max(fit - cyc.get('init', 0) - cyc.get('equil', 0), 0)} production)"
+                          if cyc and "total" not in cyc else "")
+                warnings.append(f"{total / 3600:.1f} h of MC with headroom passes {partition}'s "
+                                f"{int(max_wall) // 3600} h limit: the duration is capped there and about "
+                                f"{fit} cycles fit in one job{stages}. Continue in a new folder from "
+                                "output/restart_*.json (short equilibration, the remaining production) "
+                                "and combine the production averages weighted by cycles")
+        if total is not None:
+            warnings.append(f"the time assumes a quiet node: MC runs sharing a busy {partition} node ran "
+                            "up to about 30 % slower per step (UiO-66 water desorption, 2026-11-19)")
+        basis = {"match": "exact", "run_type": "mc_step", "system": chosen["system"]["label"],
+                 "atoms": chosen["system"]["atoms"], "molecules": mol(chosen),
+                 "method": chosen["method"], "record_ids": [chosen["id"]], "options": options,
+                 "why": (f"{'cheapest' if optimize == 'cost' else 'fastest'} recorded thread count for "
+                         f"{label} ({chosen['method'].get('interface')}): 1x{T}, "
+                         f"{v * 1000:.3g} ms per MC step at {mol(chosen):g} molecules (the record "
+                         f"nearest {n_mol:g}); a cycle is max(20, N) MC steps")}
+        if chosen["build_id"] != build["build_id"]:
+            warnings.append(f"timing measured with {chosen['build_id']}, plan uses {build['build_id']}")
+        if cyc is None and steps is None:
+            warnings.append("no cycles given, so no total: pass cycles={init, equil, prod}")
+    else:
+        default = str(vals.get(f"{prefix}_DEFAULT_LAYOUT") or "1x1")
+        T = int(default.split("x")[1])
+        known = sorted({f"{r['system']['label']} ({r['method'].get('interface')})" for r in every})
+        why = (f"no mc_step timing of {label or 'this system'}"
+               + (f" with {', '.join(f'{k}={v}' for k, v in method.items())}" if method else "")
+               + f" on {facility}; 1x{T} is the pack's default ({prefix}_DEFAULT_LAYOUT). Recorded: "
+               + (", ".join(known) or "none"))
+        warnings.append(f"no timing for {label or 'this system'}: no estimate. Time a short run first "
+                        "(a few thousand cycles at the expected loading), record it with "
+                        "raspa_bench_records, then plan again")
+        basis = {"match": "none", "run_type": None, "record_ids": [], "options": [], "why": why,
+                 "default_layout": "pack"}
+    if runs * T > cores:
+        raise ValueError(f"{runs} runs x {T} threads = {runs * T} cores, more than one {partition} node "
+                         f"has ({cores}): at most {cores // T} runs per job; split the batch")
+    if runs > 1:
+        warnings.append(f"{runs} runs side by side: give the largest molecules of the batch; the "
+                        "executable runs raspa3 in each folder in the background, then waits")
+    subs = {k: v for k, v in vals.items() if not isinstance(v, (dict, list))}
+    subs.update(R=1, T=T, N=1, RUNS=runs, env_script=build["env_script"])
+    job_spec = {**_fill(launch, subs),
+                "resources": {"node_count": 1, "processes_per_node": 1, "cpu_cores_per_process": runs * T},
+                "attributes": {"queue_name": partition} if partition else {}}
+    return {"build": {k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
+            "layout": {"nodes": 1, "ranks_per_node": 1, "threads_per_rank": T, "runs": runs,
+                       "cores": runs * T},
+            "basis": basis, "job_spec": job_spec, "estimate": estimate, "memory": None,
+            "warnings": warnings}
+
+
 def plan(facility: str, code: str, run_type: str, system: dict, method: dict | None = None,
          build_id: str | None = None, nodes: int | None = None, optimize: str = "cost",
          steps: int | None = None, hfx_memory_mb: int | None = None,
          gpus: int | None = None, device: str | None = None, layout: str | None = None,
-         compare: bool = True) -> dict:
+         cycles: int | dict | None = None, runs: int | None = None, compare: bool = True) -> dict:
     """See launch_plan. `compare` (internal): for a CPU pack with a measured
     <CODE>_GPU, also plan the other device and add `device_choice`."""
     result = _plan(facility, code, run_type, system, method, build_id, nodes, optimize, steps,
-                   hfx_memory_mb, gpus, device, layout)
+                   hfx_memory_mb, gpus, device, layout, cycles, runs)
     if compare and result.get("_gpu_capable"):
         _add_device_choice(result, facility, code, run_type, system, method, steps, optimize)
     result.pop("_gpu_capable", None)
@@ -476,7 +652,11 @@ def _add_device_choice(result, facility, code, run_type, system, method, steps, 
 def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | None = None,
           build_id: str | None = None, nodes: int | None = None, optimize: str = "cost",
           steps: int | None = None, hfx_memory_mb: int | None = None,
-          gpus: int | None = None, device: str | None = None, layout: str | None = None) -> dict:
+          gpus: int | None = None, device: str | None = None, layout: str | None = None,
+          cycles: int | dict | None = None, runs: int | None = None) -> dict:
+    if run_type != "mc_step" and (cycles is not None or runs is not None):
+        raise ValueError('cycles and runs are for run_type="mc_step" (a Monte Carlo point); '
+                         "an MD or optimisation run takes steps")
     if device not in (None, "gpu", "cpu"):
         raise ValueError('device must be "gpu" or "cpu"')
     if run_type not in RUN_TYPES:
@@ -499,6 +679,9 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
     launch = vals.get(f"{prefix}_LAUNCH")
     if not isinstance(launch, dict):
         raise ValueError(f"{facility}'s {code} pack values have no {prefix}_LAUNCH template")
+    if run_type == "mc_step":
+        return _mc_plan(facility, code, prefix, vals, launch, system, method, build_id, nodes,
+                        optimize, steps, cycles, runs, gpus, device, layout)
     if run_type == "benchmark" and isinstance(vals.get(f"{prefix}_BENCH"), dict):
         return _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout,
                                     gpus, device)

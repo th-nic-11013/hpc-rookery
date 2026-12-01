@@ -18,8 +18,9 @@ for permission before the submit.
   the cluster; locally each window's `tmmc/tmmc_statistics.txt` (and
   snapshots, below) and the stitched result.
 - **Tools:** `raspa_make_input`, `raspa_parse_output` (hyogo; local),
-  `fs_mkdir`, `fs_upload`, `render_job_script`, `submit_job`,
-  `get_job_status`, `fs_tail`, `fs_download`.
+  `launch_plan`, `raspa_bench_records`, `fs_mkdir`, `fs_upload`,
+  `render_job_script`, `submit_job`, `get_job_status`, `fs_tail`,
+  `fs_download`.
 - **Preconditions:** RASPA3 3.0.30; GCMC branches that bound the
   N range; the user's approval.
 - **Done when:** every window's collection matrix covers its whole window,
@@ -62,7 +63,7 @@ raspa_make_input(framework_path="uio66.extxyz", mode="tmmc", out_dir="tmmc/prod/
 One job runs every window folder side by side (one core each) and snapshots
 `tmmc/tmmc_statistics.txt` whenever it changes: RASPA3 cannot zero the
 collection matrix after initialization, so the analysis subtracts an
-early snapshot. The facility notes have the run script.
+early snapshot. The facility notes have the run script. Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <the highest window's upper N>}, method={"interface": "RASPA3 tmmc"}, cycles={"init": ..., "equil": ..., "prod": ...}, runs=<windows>)`. It gives the threads, the cores (runs x threads, one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. With no TMMC record (`basis.match` "none": one thread per window, no estimate), set the duration from the facility notes' time per step and record the job's windows afterwards with `raspa_bench_records`.
 
 ## 3. Check and stitch
 

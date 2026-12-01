@@ -63,6 +63,7 @@
 - **LoRA (fine-tuning)** — training only small added low-rank matrices while the foundation model's own weights stay frozen; cheap, and it forgets less than retraining everything.
 - **MACE descriptor** — the numbers a MACE model computes for each atom's local environment before predicting energy; averaged per element, they act as a fingerprint of a whole frame for picking diverse training frames.
 - **MatPES** — a public ~400k-structure DFT dataset (PBE and r²SCAN, no dispersion) sampled from 300 K MD, used to train foundation MLIPs such as MACE-MATPES-r2SCAN-0.
+- **MC step** — one Monte Carlo trial move (translate, rotate, swap, ...); RASPA counts a cycle as max(20, N) steps, so launch_plan times RASPA runs in seconds per MC step, which stays nearly flat as a box fills.
 - **MCP server instructions** — a free-text field a server returns at connection time that every client puts into the model's context, like a cover letter sent with the tool catalog; the one routing hint that reaches an agent whether or not it has skills installed.
 - **Meta-GGA (e.g. r²SCAN)** — a functional that also uses the kinetic-energy density, one rung above GGA (PBE/revPBE); better bonding at modest extra cost.
 - **Metadynamics** — enhanced sampling that adds small energy "hills" where the CV has already been, so the system is pushed over barriers it would rarely cross on its own; well-tempered metadynamics shrinks the hills over time.

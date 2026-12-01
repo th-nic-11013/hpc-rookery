@@ -2,5 +2,16 @@
   "RASPA_PARTITION": "mpc",
   "RASPA_ENV_SCRIPT": "~/software/mlip/2026.10/raspa3/raspa3_env.sh",
   "RASPA_VERSION": "3.0.30",
-  "RASPA_WORK_DIR": "~/agent/work/raspa"
+  "RASPA_WORK_DIR": "~/agent/work/raspa",
+  "RASPA_CORES_PER_NODE": 112,
+  "RASPA_PARTIAL_NODE": true,
+  "RASPA_DEFAULT_LAYOUT": "1x1",
+  "RASPA_MAX_WALL_S": 86400,
+  "RASPA_LAUNCH": {
+    "pre_launch": "source {env_script}",
+    "environment": {
+      "OMP_NUM_THREADS": "{T}",
+      "MKL_NUM_THREADS": "{T}"
+    }
+  }
 }

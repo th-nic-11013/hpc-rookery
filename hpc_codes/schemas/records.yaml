@@ -121,11 +121,11 @@ record_types:
           rel_cutoff_ry: {type: float, required: false}
           hybrid:     {type: bool, required_unless: model}
           scf:        {type: str, required_unless: model, doc: "e.g. 'OT DIIS + FULL_ALL, ENERGY_GAP 0.05'"}
-          model:      {type: str, required: false, doc: "ML potential, e.g. 'MACE-MP-0 medium' or a fine-tuned model's name. Set for MLIP runs; then the DFT fields above are not required and should be absent"}
+          model:      {type: str, required: false, doc: "ML potential, e.g. 'MACE-MP-0 medium' or a fine-tuned model's name, or a Monte Carlo run's force field (e.g. 'TIP4P/2005 + UFF/REPEAT, Ewald 12 A'). Set for MLIP and MC runs; then the DFT fields above are not required and should be absent"}
           precision:  {type: "enum[f32|f64]", required: false, doc: "MLIP: floating-point precision of the model as run"}
-          interface:  {type: str, required: false, doc: "MLIP: how the model is called, e.g. 'LAMMPS pair_style metatomic', 'ASE metatomic-ase'"}
+          interface:  {type: str, required: false, doc: "MLIP: how the model is called, e.g. 'LAMMPS pair_style metatomic', 'ASE metatomic-ase'; MC: the code and ensemble, 'RASPA3 gcmc' / 'RASPA3 tmmc' / 'RASPA3 nvt' / 'RASPA3 npt' (the move mix sets the cost per step)"}
           device:     {type: "enum[cpu|gpu]", required: false, doc: "MLIP: where the model ran (cpu if absent)"}
-      run_type:     {type: "enum[aimd_step|md_step|single_point|geo_opt|cell_opt]", required: true, doc: "aimd_step: DFT MD; md_step: MD with an ML or classical potential"}
+      run_type:     {type: "enum[aimd_step|md_step|single_point|geo_opt|cell_opt|mc_step]", required: true, doc: "aimd_step: DFT MD; md_step: MD with an ML or classical potential; mc_step: Monte Carlo (RASPA3), metric s_per_step = production time / production MC steps (a cycle is max(20, N) steps), system.atoms the framework atoms"}
       nodes:        {type: int, required: true}
       ranks_per_node: {type: int, required: true}
       threads_per_rank: {type: int, required: true}
@@ -143,7 +143,7 @@ record_types:
       metric:
         required: true
         fields:
-          name:     {type: "enum[s_per_step|wall_s]", required: true, doc: "s_per_step: mean steady MD/opt step; wall_s: whole calculation (single points); MLIP single_point: one energy+forces call (mean of extra.calls_timed)"}
+          name:     {type: "enum[s_per_step|wall_s]", required: true, doc: "s_per_step: mean steady MD/opt step, or one Monte Carlo step (mc_step); wall_s: whole calculation (single points); MLIP single_point: one energy+forces call (mean of extra.calls_timed)"}
           value:    {type: float, required: true}
       extra:
         required: false
@@ -163,6 +163,9 @@ record_types:
           ns_per_day:          {type: float, required: false, doc: "MD: simulated ns per wall-clock day of this one run"}
           nve_drift_meV_atom_ps: {type: float, required: false, doc: "MD validation: linear drift of the NVE total energy"}
           concurrent_runs:     {type: int, required: false, doc: "throughput: this many copies ran side by side on the node; metric is per copy"}
+          molecules:           {type: float, required: false, doc: "mc_step: mean adsorbed / box molecules in production (all components); launch_plan picks the record nearest the N asked"}
+          cycles:              {type: int, required: false, doc: "mc_step: initialization + equilibration + production cycles the run did"}
+          mc_steps:            {type: int, required: false, doc: "mc_step: production MC steps (RASPA3 'Production count MC-steps'); metric.value = production time / this"}
       samples:
         required: false
         doc: "set when the record summarises many runs of one system, method and layout (the frames of a production campaign) instead of timing one run; absent, the record is one timing. The statistics are of `quantity` per run. metric stays what a reader of one run expects: metric.value is samples.mean when quantity equals metric.name; for s_per_scf_step, metric is wall_s = samples.mean x extra.scf_steps (the median SCF steps per run), so metric.value / extra.scf_steps is samples.mean, as for any VASP timing"

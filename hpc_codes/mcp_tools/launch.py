@@ -26,7 +26,8 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
                 nodes: int | None = None, optimize: Literal["cost", "time"] = "cost",
                 steps: Annotated[int | None, Field(description=STEPS)] = None, hfx_memory_mb: int | None = None,
                 gpus: int | None = None, device: Literal["gpu", "cpu"] | None = None,
-                layout: str | None = None) -> dict:
+                layout: str | None = None, cycles: int | dict | None = None,
+                runs: int | None = None) -> dict:
     """How to launch a run of `code` on this facility: the build, the
     ranks x threads layout and node count, a job-spec fragment for
     submit_job, and a cost estimate, from the recorded builds and
@@ -117,6 +118,25 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
     BENCH_LIMIT_S: the scripts' time guard reads it). nodes other than 1
     is refused.
 
+    run_type="mc_step" (raspa: a GCMC point, a TMMC window, a fixed-N
+    placement) plans one Monte Carlo run, or `runs` points side by side in
+    one job (the largest loading of the batch in system["molecules"]): one
+    process of T threads per point on one node (`cpu_cores_per_process` =
+    runs x T), no launcher; the executable is raspa3 in the point's folder,
+    or a loop starting raspa3 in each folder in the background and then
+    `wait`. The timing is seconds per MC step from the record of the same
+    label and method (method.interface "RASPA3 gcmc" / "tmmc" / "nvt" /
+    "npt", method.model the force field) whose production molecules are
+    nearest system["molecules"] (`basis.options`: per thread count); the
+    total is cycles (init + equil + prod) x max(20, molecules) steps.
+    A walltime past the partition's limit is capped there, and
+    `estimate.cycles_per_job` plus a warning say how many cycles fit and how
+    to continue from the restart file. No record of the label: the pack's
+    default threads, no estimate. e.g. system={"label":
+    "UiO-66-conv-2x2x2-water", "atoms": 3648, "molecules": 1000},
+    method={"interface": "RASPA3 gcmc"}, cycles={"init": 5000, "equil":
+    15000, "prod": 60000}.
+
     Returns {"build", "layout", "basis": {match, run_type, why, record_ids,
     options: [per node count: layout, value, core_hours_per_unit,
     efficiency, memory (hybrids)]}, "job_spec", "estimate" | null,
@@ -131,8 +151,9 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
         facility: Facility slug, e.g. "hokusai". See get_facilities().
         code: code pack, e.g. "cp2k".
         run_type: aimd_step, md_step (MLIP or classical MD), single_point,
-            geo_opt, cell_opt, train (GPU packs) or benchmark (the
-            layout-scan benchmark job).
+            geo_opt, cell_opt, train (GPU packs), benchmark (the
+            layout-scan benchmark job) or mc_step (a Monte Carlo point,
+            raspa).
         system: mapping with key "atoms" (int, required); optional "label"
             (str, e.g. "UiO-66-conv") finds an exact record, "electrons"
             (int) sharpens "similar". e.g. {"atoms": 456, "label": "UiO-66-conv"}.
@@ -158,9 +179,13 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
             selection) on CPU nodes; omit (or "gpu") for GPUs.
         layout: "<ranks per node>x<threads per rank>", e.g. "16x7", with
             nodes: use that recorded layout (see above); omit to choose.
+        cycles: mc_step only: {"init": ..., "equil": ..., "prod": ...} (the
+            input's cycles; a continuation with no initialization: init 0)
+            or one total. Without it no total estimate.
+        runs: mc_step only: points side by side in one job (default 1).
     """
     result = launch.plan(facility, code, run_type, system, method, build_id, nodes,
-                         optimize, steps, hfx_memory_mb, gpus, device, layout)
+                         optimize, steps, hfx_memory_mb, gpus, device, layout, cycles, runs)
     if submit_guard.enabled():
         # G95: submit_job then accepts only this job_spec's resources and attributes.
         result["job_spec"]["plan_signature"] = submit_guard.sign(facility, result["job_spec"])
