@@ -33,8 +33,9 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
     benchmark timings. Local only: never contacts the cluster.
 
     Merge `job_spec` into the submit_job spec and add name, directory,
-    executable and attributes.duration (`estimate.suggested_duration`
-    when present). Keep `job_spec.plan_signature` when there is one: the
+    executable (with `build.executable`, the build's binary, when the plan
+    gives one; never a guessed name) and attributes.duration
+    (`estimate.suggested_duration` when present). Keep `job_spec.plan_signature` when there is one: the
     server's submit guard is on and submit_job refuses a spec without it
     or with other resources or attributes. `basis.match` says how good the timing is: "exact"
     (this system was benchmarked), "similar" (a system within 30 % in

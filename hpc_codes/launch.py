@@ -16,6 +16,12 @@ layout), each only for the pack that sets it (G38):
 - <CODE>_PARTIAL_NODE true: a layout may use fewer cores than the node has
   (an MLIP MD run is fastest at 1 rank x 56 threads of 112), and cost is
   counted on the cores the layout uses;
+- <CODE>_EXCLUSIVE_FROM_S n (with _PARTIAL_NODE): an MLIP MD leg whose
+  estimated wall time is at least n seconds asks for its node alone
+  (exclusive_node_use), is billed for every core of it, and takes the
+  fastest layout unless layout= is given (an MLMD leg sharing a node ran at
+  about half speed; the user's rule after kairo live-mlmd-1). With no steps
+  the length is unknown: the plan stays shared and a warning says so;
 - <CODE>_DEFAULT_LAYOUT "RxT": the layout when nothing is recorded yet,
   instead of the generic one (every core, 4, 2 or 1 threads per rank,
   basis.default_layout "generic", flagged in the warnings);
@@ -502,9 +508,11 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
     if run_type == "benchmark" and isinstance(vals.get(f"{prefix}_BENCH"), dict):
         return _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout,
                                     gpus, device)
-    if (layout is not None or run_type == "benchmark") and (gpus or device or vals.get(f"{prefix}_GPUS_PER_NODE")):
+    # device="cpu" on a CPU pack is the default spelled out, so it takes a layout (live-mlmd-1 gap 9)
+    if (layout is not None or run_type == "benchmark") and (gpus or device == "gpu"
+                                                            or vals.get(f"{prefix}_GPUS_PER_NODE")):
         raise ValueError(f"layout= and run_type=\"benchmark\" are for CPU packs; {facility}'s {code} plan "
-                         "takes neither with gpus or device")
+                         "takes neither with gpus or device=\"gpu\" (a GPU layout is the measured one)")
     if run_type == "benchmark":
         return _benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout)
     if vals.get(f"{prefix}_GPUS_PER_NODE"):
@@ -535,6 +543,7 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
         partial = bool(vals.get(f"{prefix}_PARTIAL_NODE"))
         partition = vals.get(f"{prefix}_PARTITION")
         build = packs.resolve_build(facility, code, build_id)
+    exclusive = False         # <CODE>_EXCLUSIVE_FROM_S: a long MLMD leg on a node of its own
     warnings = []
 
     replaced = records.superseded(facility, "benchmarks")   # G33: corrected records
@@ -700,8 +709,31 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
         if nodes == n:
             v = chosen["metric"]["value"]
             used = _used(chosen)
-            unit_ch = v * n * used / 3600
             total = v if run_type == "single_point" else (v * steps if steps else None)
+            long_from = vals.get(f"{prefix}_EXCLUSIVE_FROM_S")
+            mlmd_leg = (partial and not on_gpu and long_from is not None and chosen["method"].get("model")
+                        and run_type != "single_point")
+            if mlmd_leg and total is None:
+                warnings.append(f"no steps, so the leg's length is unknown: a leg of {_hms(int(float(long_from)))} "
+                                "or more asks for its node alone (exclusive_node_use, every core billed); "
+                                "pass steps to plan it")
+            if mlmd_leg and total is not None and total >= float(long_from):
+                exclusive = True
+                if not picked:        # the whole node is billed, so the fastest layout is also the cheapest
+                    fastest = min((r for r in group if r["nodes"] == n), key=lambda r: r["metric"]["value"])
+                    if fastest is not chosen:
+                        chosen, R, T = fastest, fastest["ranks_per_node"], fastest["threads_per_rank"]
+                        v = chosen["metric"]["value"]
+                        total = v * steps
+                        basis.update(record_ids=[chosen["id"]], method=chosen["method"],
+                                     why=basis["why"].replace("cheapest layout (fewest core-seconds per unit)",
+                                                              "fastest layout"))
+                used = cores
+                warnings.append(
+                    f"a long MLMD leg ({_hms(int(total))}, at least {_hms(int(float(long_from)))}) asks for the {partition} node alone (exclusive_node_use) "
+                    f"and is billed for all {cores} cores: an MLMD leg sharing a node ran at about half speed "
+                    "(cycle D1, 2026-11-29). It may wait longer for an idle node")
+            unit_ch = v * n * used / 3600
             if partial and used < cores:
                 warnings.append(f"layout {R}x{T} uses {used} of {cores} cores per node: the job is "
                                 f"billed for {used}, and the other cores may go to another job")
@@ -792,13 +824,18 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
     subs.update(R=R, T=T, N=nodes, env_script=build["env_script"])
     job_spec = {**_fill(launch, subs),
                 "resources": {"node_count": nodes, "processes_per_node": R, "cpu_cores_per_process": T,
-                              **({"gpus": gpus} if on_gpu else {})},
+                              **({"gpus": gpus} if on_gpu else {}),
+                              **({"exclusive_node_use": True} if exclusive else {})},
                 "attributes": {"queue_name": partition} if partition else {}}
     lay = {"nodes": nodes, "ranks_per_node": R, "threads_per_rank": T}
     if on_gpu:
         lay.update(gpus=gpus, device="gpu")
         warnings.append(f"one GPU is billed as {cores} cores; {partition} jobs can wait hours to a day "
                         "in the queue: compare device_choice with the CPU plan before a short run")
-    return {"build": {k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
+    # the binary the job runs, from the pack's <CODE>_EXE (live-mlmd-1 gap 4: the D3 CPU build has only
+    # bin/lmp_mpi, and a job script guessed `lmp`); a pack with no such map leaves it to the code's skill
+    exe = (vals.get(f"{prefix}_EXE") or {}).get(build["build_id"])
+    return {"build": {**{k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
+                      **({"executable": exe} if exe else {})},
             "layout": lay, "basis": basis, "job_spec": job_spec, "estimate": estimate, "memory": memory,
             "warnings": warnings, "_gpu_capable": bool(gpu_cfg) and run_type in ("md_step", "single_point")}
