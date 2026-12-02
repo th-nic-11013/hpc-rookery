@@ -135,6 +135,12 @@ def bench_records(facility: str, runs: list[dict], system: dict, method: dict,
         raise ValueError('system is the benchmarks system block of the box these runs share: {"label": '
                          '"UiO-66-conv-2x2x2-water", "atoms": <framework atoms>, "elements": {...}, '
                          '"periodic": "xyz", "kpoints": "none"}')
+    els = system.get("elements")
+    if els is not None and (not isinstance(els, dict) or sum(int(v) for v in els.values()) != system["atoms"]):
+        # kairo F14-5 (live-f14-place-2): a dry run took the conventional cell's composition (440 atoms) for the
+        # 114-atom primitive box; the elements must add up to the framework atoms of the same box
+        raise ValueError(f"system elements {els} add up to {sum(int(v) for v in els.values()) if isinstance(els, dict) else '?'} "
+                         f"atoms, not the box's {system['atoms']}: give the composition of the box these runs share")
     if not isinstance(method, dict) or not method.get("model") or not str(method.get("interface", "")
                                                                          ).startswith("RASPA3 "):
         raise ValueError('method is {"model": "<force field>", "interface": "RASPA3 gcmc" | "RASPA3 tmmc" '

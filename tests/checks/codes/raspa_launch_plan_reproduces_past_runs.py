@@ -130,6 +130,14 @@ def raspa_launch_plan_reproduces_past_runs():
         got = raspa.bench_records("hokusai", [{"output": str(d)}], some["system"],
                                   {**some["method"], "interface": "RASPA3 nvt_mc"}, 1, local=True,
                                   date="2000-01-01", tag="f14", dry_run=True)
+        try:   # kairo F14-5: another box's composition (the conventional cell's) is refused
+            raspa.bench_records("hokusai", [{"output": str(d)}],
+                                {**some["system"], "elements": {"Zr": 24, "O": 128, "C": 192, "H": 96}},
+                                some["method"], 1, local=True, date="2000-01-01", tag="f14", dry_run=True)
+        except ValueError as exc:
+            assert "add up to 440" in str(exc), exc
+        else:
+            raise AssertionError("a 440-atom composition was accepted for the 114-atom box")
         rec = got["records"][0]
         assert rec["method"]["interface"] == "RASPA3 nvt" and "-mcstep-nvt-f14-" in rec["id"], rec
         assert any("recorded as 'RASPA3 nvt'" in w for w in got["warnings"]), got["warnings"]
