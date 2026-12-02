@@ -21,10 +21,14 @@ from hpc_codes import packs, records
 from hpc_codes.lammps import _home_path, _id_part
 
 #: the lines a record needs (RASPA3 3.0.30 spellings, "Initalization" included)
-PATTERN = (r"^RASPA |Simulation finished|^(Initialization|Equilibration): Current cycle: 0 out of |"
+PATTERN = (r"^RASPA |Simulation finished|^(Initialization: |Equilibration: )?Current cycle: 0 out of |"
            r"^Final state after |count MC-steps|simulation time:|Abs\. loading average.*molecules/cell")
 #: the last per-report molecule count: an NPT or NVT box with no framework prints no loading
 MOLECULES = r"^ +molecules: "
+#: a TMMC run prints no final averages: its last report's running average of the absolute adsorption
+ADSORPTION = r"^ +absolute adsorption: .* molecules \("
+#: a TMMC run's tmmc/tmmc_statistics.txt step count, written at bias updates and at the normal end
+TMMC_STEPS = r"^# performed: "
 MARK = "==> HPC_CODES_FILE "
 NUM = r"([-+]?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?)"
 
@@ -53,7 +57,19 @@ def timings(lines: str) -> dict:
         out["molecules"] = round(sum(float(x) for x in loads), 3)
     else:
         boxes = re.findall(rf"^ +molecules:\s+{NUM}", lines, re.M)
-        out["molecules"] = round(float(boxes[-1]), 3) if boxes else None
+        ads = re.findall(rf"^ +absolute adsorption:\s+{NUM} molecules \({NUM}", lines, re.M)
+        out["molecules"] = (round(float(boxes[-1]), 3) if boxes
+                            else round(float(ads[-1][1]), 3) if ads else None)
+    # TMMC (kairo F13, live-tmmc-1): RASPA3 3.0.30 prints no 'Simulation finished!' and no 'Final state
+    # after N cycles' for MonteCarloTransitionMatrix. Finished when both end-of-run writes agree: the total
+    # time and tmmc_statistics.txt's steps equal to the production MC steps (a killed run has neither)
+    m = re.search(r"^# performed:\s*(\d+) steps", lines, re.M)
+    out["tmmc_steps"] = int(m.group(1)) if m else None
+    if not out["finished"] and out["tmmc_steps"] and out["tmmc_steps"] == out["mc_steps"] \
+            and "total" in out["time_s"]:
+        out["finished"] = True
+        m = re.search(r"^Current cycle: 0 out of (\d+)", lines, re.M)
+        out["cycles"]["prod"] = out["cycles"]["prod"] or (int(m.group(1)) if m else None)
     return out
 
 
@@ -72,14 +88,20 @@ def read_outputs(facility: str, outputs: list[str], local: bool) -> dict[str, st
             text = p.read_text(errors="replace")
             keep = [ln for ln in text.splitlines() if re.search(PATTERN, ln)]
             mol = [ln for ln in text.splitlines() if re.search(MOLECULES, ln)]
-            got[o] = "\n".join(keep + mol[-1:])
+            ads = [ln for ln in text.splitlines() if re.search(ADSORPTION, ln)]
+            stats = p.parent.parent / "tmmc" / "tmmc_statistics.txt"
+            tm = [ln for ln in stats.read_text().splitlines() if re.search(TMMC_STEPS, ln)] \
+                if p.parent.name == "output" and stats.is_file() else []
+            got[o] = "\n".join(keep + mol[-1:] + ads[-1:] + tm[:1])
         return got
     config.require_facility_configuration(facility)
     cmd = "; ".join(
         f"echo '{MARK}{i}'; f={_home_path(o)}; "
         f"[ -d \"$f\" ] && f=$(ls -t \"$f\"/output/output_*.txt 2>/dev/null | head -n 1); "
         f"[ -f \"$f\" ] || echo HPC_CODES_MISSING; "
-        f"grep -E '{PATTERN}' \"$f\"; grep -E '{MOLECULES}' \"$f\" | tail -n 1"
+        f"grep -E '{PATTERN}' \"$f\"; grep -E '{MOLECULES}' \"$f\" | tail -n 1; "
+        f"grep -E '{ADSORPTION}' \"$f\" | tail -n 1; "
+        f"grep -sE '{TMMC_STEPS}' \"$(dirname \"$(dirname \"$f\")\")/tmmc/tmmc_statistics.txt\" | head -n 1"
         for i, o in enumerate(outputs))
     text = run_command(facility, cmd)
     parts = re.split(rf"^{re.escape(MARK)}(\d+)$", text, flags=re.M)
