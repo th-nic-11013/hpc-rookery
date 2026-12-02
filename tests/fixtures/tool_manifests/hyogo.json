@@ -2,7 +2,7 @@
  "build_system": ["charge_scale", "energy_key", "frame", "labels_extxyz", "replicate", "workdir"],
  "cp2k_collect_labels": ["archive_path", "batch_dir"],
  "cp2k_make_e0s": ["allow_untested_version", "label", "out_path", "overwrite", "runs"],
- "cp2k_make_input": ["cutoff_ry", "d3", "duration", "functional", "guess_dir", "guess_from", "guess_wfn", "hfx", "kinds", "md", "multiplicity", "opt", "out_path", "overwrite", "pdos", "precision", "print_gap", "print_level", "project", "purpose", "rel_cutoff_ry", "run_type", "save_wfn", "scf", "stress", "subsys", "walltime_margin_s"],
+ "cp2k_make_input": ["cutoff_ry", "d3", "duration", "functional", "guess_dir", "guess_from", "guess_wfn", "hfx", "kinds", "md", "multiplicity", "opt", "out_path", "overwrite", "pdos", "precision", "print_gap", "print_level", "project", "purpose", "rel_cutoff_ry", "restart", "run_type", "save_wfn", "scf", "stress", "subsys", "walltime_margin_s"],
  "cp2k_make_label_batch": ["config_type", "config_type_prefix", "cutoff_ry", "d3", "frame_duration", "frames_path", "functional", "guess", "hfx", "kinds", "out_dir", "overwrite", "precision", "rel_cutoff_ry", "scf", "selection_path"],
  "cp2k_make_labels": ["allow_untested_version", "config_type", "frames", "head", "out_path", "overwrite", "require_stress"],
  "cp2k_make_subsys": ["charge", "kinds", "out_path", "overwrite", "periodic", "symmetry", "xyz_path"],
