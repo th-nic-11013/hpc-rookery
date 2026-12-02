@@ -253,7 +253,32 @@ def _memory_at(info: dict, nodes: int, rpn: int, node_mib: float | None) -> dict
             "fits": None if limit is None else peak <= limit}
 
 
-def _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, gpus) -> dict:
+def _gpu_partition(facility, prefix, vals, partition) -> tuple[str | None, list[str]]:
+    """The partition a GPU plan is signed for: the pack's <CODE>_PARTITION, or partition= when it is one of
+    <CODE>_PARTITIONS (kairo live-mace-1 M3: gpu_i, the short-test partition, was unreachable because the
+    signed queue_name came only from <CODE>_PARTITION). Also the partition's wall-time limit as a warning."""
+    default = vals.get(f"{prefix}_PARTITION")
+    if partition is None:
+        chosen = default
+    else:
+        allowed = vals.get(f"{prefix}_PARTITIONS") or ([default] if default else [])
+        if partition not in allowed:
+            raise ValueError(f"partition {partition!r} is not one of {facility}'s {prefix.lower()} GPU partitions "
+                             f"({', '.join(allowed) or 'none'}; {prefix}_PARTITIONS in the pack values)")
+        chosen = partition
+    warnings = []
+    try:
+        parts = config.load_facts(facility).get("partitions") or []
+    except Exception:
+        parts = []
+    for p in parts:
+        if isinstance(p, dict) and p.get("name") == chosen and p.get("max_wall_time"):
+            warnings.append(f"partition {chosen}: at most {p['max_wall_time']} per job"
+                            + (f" ({p['use']})" if p.get("use") else ""))
+    return chosen, warnings
+
+
+def _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, gpus, partition=None) -> dict:
     """A GPU pack's plan: one process per GPU on one node, no timing needed."""
     per_node, per_gpu = int(vals[f"{prefix}_GPUS_PER_NODE"]), int(vals[f"{prefix}_CORES_PER_GPU"])
     gpus = 1 if gpus is None else gpus
@@ -263,7 +288,7 @@ def _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, g
     if nodes not in (None, 1):
         raise ValueError(f"{facility}'s {code} pack runs on one node per job; nodes={nodes} is not possible")
     build = packs.resolve_build(facility, code, build_id)
-    partition = vals.get(f"{prefix}_PARTITION")
+    partition, part_warnings = _gpu_partition(facility, prefix, vals, partition)
     subs = {k: v for k, v in vals.items() if not isinstance(v, (dict, list))}
     subs.update(R=gpus, T=per_gpu, N=1, G=gpus, env_script=build["env_script"])
     job_spec = {**_fill(launch, subs),
@@ -278,7 +303,7 @@ def _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, g
             "basis": {"match": "none", "run_type": None, "record_ids": [], "options": [], "why": why},
             "job_spec": job_spec, "estimate": None, "memory": None,
             "warnings": [f"no {run_type} timing on GPUs is recorded: set the walltime yourself; "
-                         f"{gpus} GPU(s) are billed as {gpus * per_gpu} cores per hour"]}
+                         f"{gpus} GPU(s) are billed as {gpus * per_gpu} cores per hour"] + part_warnings}
 
 
 def _cpu_plan(facility, code, prefix, vals, run_type, build_id, nodes, gpus) -> dict:
@@ -325,7 +350,8 @@ def _cpu_plan(facility, code, prefix, vals, run_type, build_id, nodes, gpus) -> 
 def plan(facility: str, code: str, run_type: str, system: dict, method: dict | None = None,
          build_id: str | None = None, nodes: int | None = None, optimize: str = "cost",
          steps: int | None = None, hfx_memory_mb: int | None = None,
-         gpus: int | None = None, device: str | None = None, layout: str | None = None) -> dict:
+         gpus: int | None = None, device: str | None = None, layout: str | None = None,
+         partition: str | None = None) -> dict:
     if device not in (None, "gpu", "cpu"):
         raise ValueError('device must be "gpu" or "cpu"')
     if run_type not in RUN_TYPES:
@@ -353,10 +379,13 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
                          "takes neither with gpus or device")
     if run_type == "benchmark":
         return _benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout)
+    if partition is not None and (device == "cpu" or not vals.get(f"{prefix}_GPUS_PER_NODE")):
+        raise ValueError("partition= picks among a GPU pack's GPU partitions; a CPU plan's partition is the "
+                         "pack's own")
     if vals.get(f"{prefix}_GPUS_PER_NODE"):
         if device == "cpu":
             return _cpu_plan(facility, code, prefix, vals, run_type, build_id, nodes, gpus)
-        return _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, gpus)
+        return _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, gpus, partition)
     if device == "gpu":
         raise ValueError(f"{facility}'s {code} pack is a CPU pack (no {prefix}_GPUS_PER_NODE); drop device")
     if gpus:

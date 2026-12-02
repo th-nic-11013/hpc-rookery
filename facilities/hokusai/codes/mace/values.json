@@ -1,5 +1,6 @@
 {
   "MACE_PARTITION": "gpu",
+  "MACE_PARTITIONS": ["gpu", "gpu_i"],
   "MACE_GPUS_PER_NODE": 4,
   "MACE_CORES_PER_GPU": 28,
   "MACE_WORK_DIR": "~/agent/work/mace-finetune",

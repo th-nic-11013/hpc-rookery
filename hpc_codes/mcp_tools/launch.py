@@ -26,7 +26,7 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
                 nodes: int | None = None, optimize: Literal["cost", "time"] = "cost",
                 steps: Annotated[int | None, Field(description=STEPS)] = None, hfx_memory_mb: int | None = None,
                 gpus: int | None = None, device: Literal["gpu", "cpu"] | None = None,
-                layout: str | None = None) -> dict:
+                layout: str | None = None, partition: str | None = None) -> dict:
     """How to launch a run of `code` on this facility: the build, the
     ranks x threads layout and node count, a job-spec fragment for
     submit_job, and a cost estimate, from the recorded builds and
@@ -78,6 +78,9 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
       as. No timing is recorded for GPU runs, so `estimate` is null and
       the walltime is yours to set. `layout.distributed` is true for more
       than one GPU: pass it to mace_make_finetune's `distributed`.
+      partition= picks another of the pack's GPU partitions (HOKUSAI:
+      "gpu_i", 24 h, for short tests; default "gpu"); the plan is signed
+      for it and a warning gives its wall-time limit.
       device="cpu" plans the same runs on CPU nodes from the facility's
       measured layout (<CODE>_CPU): one process, threads bound to cores
       (OMP_PROC_BIND/OMP_PLACES and srun --cpu-bind), the node to itself
@@ -143,9 +146,11 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
             selection) on CPU nodes; omit (or "gpu") for GPUs.
         layout: "<ranks per node>x<threads per rank>", e.g. "16x7", with
             nodes: use that recorded layout (see above); omit to choose.
+        partition: a GPU pack's partition other than its default, among
+            the pack's GPU partitions (e.g. "gpu_i"); refused on CPU.
     """
     result = launch.plan(facility, code, run_type, system, method, build_id, nodes,
-                         optimize, steps, hfx_memory_mb, gpus, device, layout)
+                         optimize, steps, hfx_memory_mb, gpus, device, layout, partition)
     if submit_guard.enabled():
         # G95: submit_job then accepts only this job_spec's resources and attributes.
         result["job_spec"]["plan_signature"] = submit_guard.sign(facility, result["job_spec"])
