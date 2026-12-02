@@ -350,6 +350,7 @@ def submit_job(facility: str, spec: SpecArg, dry_run: Annotated[bool, Field(desc
     backend = get_backend(facility)
     if dry_run:
         return submit_guard.dry_run(facility, spec, backend)
+    submit_guard.check_dependency(spec, backend)
     guarded = submit_guard.enabled()
     if guarded:
         submit_guard.check_signature(facility, spec)

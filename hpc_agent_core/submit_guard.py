@@ -12,7 +12,9 @@ unaffected. With it on:
 - submit_job refuses a spec with no valid signature, or whose resources or
   attributes differ from the signed ones. The agent may add name,
   directory, executable (and the other script fields), attributes.duration,
-  attributes.account and custom_attributes.signal; nothing else.
+  attributes.account, custom_attributes.signal and custom_attributes.dependency
+  (``after|afterany|afterok|afternotok:<job id>[:<job id>...]``, Slurm only:
+  kairo F2-1, a restart leg that waits for the previous leg); nothing else.
 - submit_job refuses a job whose worst case ((walltime + the facility's
   overtime grace) x nodes x cores per node) is over the facility's
   core-hour budget, naming the numbers. The
@@ -50,7 +52,9 @@ PREFIX = "g95.v1"
 FREE_ATTRIBUTES = {"duration", "account"}
 #: custom_attributes keys the agent may add (rendered as scheduler flags, so
 #: anything else could change the resources, e.g. {"nodes": "64"}).
-FREE_CUSTOM = {"signal"}
+FREE_CUSTOM = {"signal", "dependency"}
+#: the only dependency form a spec may carry (rendered as #SBATCH --dependency=<value>): one kind, job ids
+DEPENDENCY = re.compile(r"(after|afterany|afterok|afternotok):\d+(:\d+)*")
 
 REFUSED = "submit_job refused by the submit guard (G95, HPC_SUBMIT_GUARD is on): "
 
@@ -233,8 +237,8 @@ def check_signature(facility: str, spec: JobSpec) -> None:
     if diffs:
         raise ValueError(REFUSED + "the spec's resources or attributes are not the plan's: "
                          + "; ".join(diffs) + ". Use the launch_plan job_spec's resources and attributes "
-                         "as given (add only attributes.duration, attributes.account or "
-                         "custom_attributes.signal), or call launch_plan again with what you need "
+                         "as given (add only attributes.duration, attributes.account, "
+                         "custom_attributes.signal or custom_attributes.dependency), or call launch_plan again with what you need "
                          "(e.g. nodes=...).")
 
 
@@ -260,6 +264,22 @@ def check_budget(facility: str, spec: JobSpec) -> None:
             f"submit_guard.budget_core_hours in {config.config_path(facility)}.")
 
 
+def check_dependency(spec: JobSpec, backend) -> None:
+    """Raise unless custom_attributes.dependency (when given) is one Slurm dependency on job ids and the
+    facility's scheduler is Slurm: another backend would drop it and start the job at once (kairo F2-1).
+    Guard on or off: it is a scheduler flag rendered as it is."""
+    dep = (spec.attributes.custom_attributes or {}).get("dependency")
+    if dep is None:
+        return
+    if not isinstance(dep, str) or not DEPENDENCY.fullmatch(dep):
+        raise ValueError(f"custom_attributes.dependency must be <kind>:<job id>[:<job id>...] with kind after, "
+                         f"afterany, afterok or afternotok (e.g. afterany:10254546), not {dep!r}")
+    from hpc_agent_core.compute.slurm import SlurmBackend
+    if not isinstance(backend, SlurmBackend):
+        raise ValueError(f"custom_attributes.dependency needs a Slurm facility; this one's scheduler "
+                         f"({type(backend).__name__}) would start the job at once. Submit it after the job ends.")
+
+
 def dry_run(facility: str, spec: JobSpec, backend) -> dict:
     """submit_job(dry_run=True): what a real submit_job would do with `spec`,
     without submitting. Runs the guard's signature check (on the spec as
@@ -270,6 +290,10 @@ def dry_run(facility: str, spec: JobSpec, backend) -> dict:
     worst case and budget are still reported, for information."""
     guarded = enabled()
     refusals, script, wc, b = [], None, None, None
+    try:
+        check_dependency(spec, backend)
+    except ValueError as e:
+        refusals.append(str(e))
     if guarded:
         try:
             check_signature(facility, spec)
