@@ -91,7 +91,10 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
       process per GPU on one node, each with the cores a GPU is billed
       as. No timing is recorded for GPU runs, so `estimate` is null and
       the walltime is yours to set. `layout.distributed` is true for more
-      than one GPU: pass it to mace_make_finetune's `distributed`.
+      than one GPU: pass it to mace_make_finetune's `distributed`. Where the
+      facility shares GPUs by memory (leapfrog), the plan's
+      custom_attributes.gpu_mem_mib is the memory per GPU for this run_type
+      (train, single_point for scoring), signed like the rest.
       device="cpu" plans the same runs on CPU nodes from the facility's
       measured layout (<CODE>_CPU): one process, threads bound to cores
       (OMP_PROC_BIND/OMP_PLACES and srun --cpu-bind), the node to itself
