@@ -3014,3 +3014,648 @@ records:
     total 15003.0 s'
   build_external: true
   build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n02s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000138868
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 2.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n02-s1): production 27.8 s / 200000 MC steps; cycles 5000+5000+10000, total 55.3
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n02s1 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n02s1
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n02s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000139608
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 2.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n02-s2): production 27.9 s / 200000 MC steps; cycles 5000+5000+10000, total 55.4
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n02s2 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n02s2
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n02s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000139253
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 2.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n02-s3): production 27.9 s / 200000 MC steps; cycles 5000+5000+10000, total 55.3
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n02s3 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n02s3
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n08s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000168215
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 8.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n08-s1): production 33.6 s / 200000 MC steps; cycles 5000+5000+10000, total 66.3
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n08s1 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n08s1
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n08s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000168499
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 8.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n08-s2): production 33.7 s / 200000 MC steps; cycles 5000+5000+10000, total 66.6
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n08s2 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n08s2
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n08s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000168817
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 8.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n08-s3): production 33.8 s / 200000 MC steps; cycles 5000+5000+10000, total 66.3
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n08s3 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n08s3
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n15s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.0001861
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 15.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n15-s1): production 37.2 s / 200000 MC steps; cycles 5000+5000+10000, total 73.3
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n15s1 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n15s1
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n15s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000183685
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 15.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n15-s2): production 36.7 s / 200000 MC steps; cycles 5000+5000+10000, total 72.3
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n15s2 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n15s2
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n15s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000183123
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 15.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n15-s3): production 36.6 s / 200000 MC steps; cycles 5000+5000+10000, total 72.2
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n15s3 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n15s3
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n23s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000204111
+  extra:
+    mc_steps: 230000
+    cycles: 20000
+    molecules: 23.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n23-s1): production 46.9 s / 230000 MC steps; cycles 5000+5000+10000, total 90.5
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n23s1 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n23s1
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n23s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000207357
+  extra:
+    mc_steps: 230000
+    cycles: 20000
+    molecules: 23.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n23-s2): production 47.7 s / 230000 MC steps; cycles 5000+5000+10000, total 91.7
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n23s2 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n23s2
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n23s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000205922
+  extra:
+    mc_steps: 230000
+    cycles: 20000
+    molecules: 23.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n23-s3): production 47.4 s / 230000 MC steps; cycles 5000+5000+10000, total 90.9
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n23s3 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n23s3
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n30s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000205426
+  extra:
+    mc_steps: 300000
+    cycles: 20000
+    molecules: 30.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n30-s1): production 61.6 s / 300000 MC steps; cycles 5000+5000+10000, total 115.8
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n30s1 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n30s1
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n30s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000207256
+  extra:
+    mc_steps: 300000
+    cycles: 20000
+    molecules: 30.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n30-s2): production 62.2 s / 300000 MC steps; cycles 5000+5000+10000, total 116.5
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n30s2 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n30s2
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-cut6-1x1-n30s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system:
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges per type, LJ shifted at 6 A (placement_only,
+      one primitive cell), Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.00020741
+  extra:
+    mc_steps: 300000
+    cycles: 20000
+    molecules: 30.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n30-s3): production 62.2 s / 300000 MC steps; cycles 5000+5000+10000, total 117.1
+    s; 15 runs side by side; corrects hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n30s3 (kairo F14-3):
+    its model said LJ shifted at 12 A, the runs used cutoff_A 6.0 (frames/insert/*/raspa_input.json)'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+  supersedes: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n30s3

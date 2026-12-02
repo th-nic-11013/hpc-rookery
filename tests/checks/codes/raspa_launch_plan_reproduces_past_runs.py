@@ -9,7 +9,8 @@ LABEL = 'launch_plan sizes RASPA3 Monte Carlo points from the shipped records of
 
 FIX = ROOT / "tests" / "fixtures" / "raspa" / "mc_runs.tgz"
 # fixture folder -> (label, interface, threads, side by side, date and tag of the shipped records)
-GROUPS = {"placement": ("UiO-66-prim-water", "RASPA3 nvt", 1, 15, "2026-11-29", None),
+# (the placements' records were superseded by "cut6" ones: their model said 12 A, the runs used 6 A; kairo F14-3)
+GROUPS = {"placement": ("UiO-66-prim-water", "RASPA3 nvt", 1, 15, "2026-11-29", "cut6"),
           "ads": ("UiO-66-conv-2x2x2-water", "RASPA3 gcmc", 4, 1, "2026-11-17", "ads"),
           "test": ("UiO-66-conv-2x2x2-water", "RASPA3 gcmc", 4, 1, "2026-11-17", "test"),
           "desc2": ("UiO-66-conv-2x2x2-water", "RASPA3 gcmc", 4, 1, "2026-11-20", "desc2"),
@@ -47,7 +48,12 @@ def raspa_launch_plan_reproduces_past_runs():
         fx = pathlib.Path(tmp) / "fx"
         with tarfile.open(FIX) as tf:
             tf.extractall(fx, filter="data")
-        shipped = {r["id"]: r for r in records.query("hokusai", "benchmarks", {"code": "raspa"})}
+        old = records.superseded("hokusai", "benchmarks")
+        shipped = {r["id"]: r for r in records.query("hokusai", "benchmarks", {"code": "raspa"})
+                   if r["id"] not in old}
+        assert len(old) == 15 and all("-cut6-" not in i for i in old), sorted(old)
+        assert all("6 A" in r["method"]["model"] for r in shipped.values()
+                   if r["system"]["label"] == "UiO-66-prim-water"), "a placement record keeps the 12 A model"
         assert len(shipped) == 44 and all(r["_scope"] == "facility" for r in shipped.values()), len(shipped)
 
         # 1. raspa_bench_records rebuilds every shipped record from the timing lines
@@ -73,7 +79,7 @@ def raspa_launch_plan_reproduces_past_runs():
                 rid = next(i for i, r in shipped.items() if r["system"]["label"] == label
                            and r["method"]["interface"] == iface and r["date"] == date
                            and i.endswith("-" + "".join(c for c in d.name.lower() if c.isalnum())))
-                with patch.object(records, "superseded", lambda f, rt, rid=rid: {rid}):
+                with patch.object(records, "superseded", lambda f, rt, rid=rid: old | {rid}):
                     p = launch.plan("hokusai", "raspa", "mc_step",
                                     {"label": label, "atoms": shipped[rid]["system"]["atoms"],
                                      "molecules": t["molecules"]},
@@ -107,6 +113,26 @@ def raspa_launch_plan_reproduces_past_runs():
                                                          "molecules": 30}, cycles=20000, runs=15)
         assert p["job_spec"]["resources"]["cpu_cores_per_process"] == 15, p["job_spec"]
         assert p["estimate"]["suggested_duration"] == "00:15:00", p["estimate"]
+
+        # 4b. hyogo's mode "nvt_mc" is the records' "RASPA3 nvt": an explicit alias (kairo F14-2), no looser match
+        sysp = {"label": "UiO-66-prim-water", "atoms": 114, "molecules": 8}
+        cyc = {"init": 5000, "equil": 5000, "prod": 10000}
+        a = launch.plan("hokusai", "raspa", "mc_step", sysp, {"interface": "RASPA3 nvt_mc"}, cycles=cyc)
+        b = launch.plan("hokusai", "raspa", "mc_step", sysp, {"interface": "RASPA3 nvt"}, cycles=cyc)
+        assert a["basis"]["match"] == "exact" and a["basis"]["record_ids"] == b["basis"]["record_ids"], a["basis"]
+        assert a["estimate"] == b["estimate"], (a["estimate"], b["estimate"])
+        assert any("recorded as 'RASPA3 nvt'" in w for w in a["warnings"]), a["warnings"]
+        for other in ("RASPA3 nvt-mc", "RASPA3 nvtmc", "RASPA3 nvt_mc2"):   # case is already ignored (_same)
+            p = launch.plan("hokusai", "raspa", "mc_step", sysp, {"interface": other}, cycles=cyc)
+            assert p["basis"]["match"] == "none", (other, p["basis"])
+        d = sorted((fx / "placement").iterdir())[0]
+        some = next(r for r in shipped.values() if r["system"]["label"] == "UiO-66-prim-water")
+        got = raspa.bench_records("hokusai", [{"output": str(d)}], some["system"],
+                                  {**some["method"], "interface": "RASPA3 nvt_mc"}, 1, local=True,
+                                  date="2000-01-01", tag="f14", dry_run=True)
+        rec = got["records"][0]
+        assert rec["method"]["interface"] == "RASPA3 nvt" and "-mcstep-nvt-f14-" in rec["id"], rec
+        assert any("recorded as 'RASPA3 nvt'" in w for w in got["warnings"]), got["warnings"]
 
         # 5. no record of the box: the pack's default threads, no estimate
         p = launch.plan("hokusai", "raspa", "mc_step", {"label": "MOF-801-water", "atoms": 100,

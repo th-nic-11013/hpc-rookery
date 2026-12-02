@@ -536,6 +536,12 @@ def _mc_plan(facility, code, prefix, vals, launch, system, method, build_id, nod
     spc = lambda n: max(MC_MIN_STEPS_PER_CYCLE, float(n))
     label = system.get("label")
     warnings = []
+    if code == "raspa" and isinstance(method, dict) and "interface" in method:
+        from hpc_codes.raspa import interface_name       # explicit aliases only (kairo F14-2)
+        if interface_name(method["interface"]) != method["interface"]:
+            warnings.append(f"method interface {method['interface']!r} is recorded as "
+                            f"{interface_name(method['interface'])!r}: matched under that name")
+            method = {**method, "interface": interface_name(method["interface"])}
 
     replaced = records.superseded(facility, "benchmarks")
     every = [r for r in records.query(facility, "benchmarks", {"code": code})

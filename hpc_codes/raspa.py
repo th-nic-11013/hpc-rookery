@@ -30,6 +30,15 @@ ADSORPTION = r"^ +absolute adsorption: .* molecules \("
 #: a TMMC run's tmmc/tmmc_statistics.txt step count, written at bias updates and at the normal end
 TMMC_STEPS = r"^# performed: "
 MARK = "==> HPC_CODES_FILE "
+#: a method interface that names a record's mode another way -> the name the records use. Explicit pairs
+#: only, never a looser match: hyogo raspa_make_input takes mode "nvt_mc" and "nvt" as one mode (fixed N),
+#: the records say "RASPA3 nvt" (kairo F14-2, live-f14-place-1 planned "RASPA3 nvt_mc" and matched none)
+INTERFACE_ALIASES = {"RASPA3 nvt_mc": "RASPA3 nvt"}
+
+
+def interface_name(interface):
+    """The records' name for a RASPA3 method interface (INTERFACE_ALIASES), else the interface unchanged."""
+    return INTERFACE_ALIASES.get(interface, interface) if isinstance(interface, str) else interface
 NUM = r"([-+]?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?)"
 
 
@@ -129,9 +138,12 @@ def bench_records(facility: str, runs: list[dict], system: dict, method: dict,
     if not isinstance(method, dict) or not method.get("model") or not str(method.get("interface", "")
                                                                          ).startswith("RASPA3 "):
         raise ValueError('method is {"model": "<force field>", "interface": "RASPA3 gcmc" | "RASPA3 tmmc" '
-                         '| "RASPA3 nvt" | "RASPA3 npt"}')
+                         '| "RASPA3 nvt" (also "RASPA3 nvt_mc") | "RASPA3 npt"}')
     if not isinstance(threads, int) or threads < 1:
         raise ValueError("threads is OMP_NUM_THREADS of each raspa3 run (the job's cores per run)")
+    asked = method["interface"]
+    if interface_name(asked) != asked:
+        method = {**method, "interface": interface_name(asked)}
     if not isinstance(concurrent_runs, int) or concurrent_runs < 1:
         raise ValueError("concurrent_runs is how many raspa3 runs shared the job, side by side")
     if tag is not None and not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", tag):
@@ -152,6 +164,8 @@ def bench_records(facility: str, runs: list[dict], system: dict, method: dict,
     lines = read_outputs(facility, [r["output"] for r in runs], local)
 
     bench, prov, warnings = [], [], []
+    if method["interface"] != asked:
+        warnings.append(f"method interface {asked!r} is recorded as {method['interface']!r} (the records' name)")
     mode = _id_part(method["interface"].split()[-1])
     for run, name in zip(runs, names):
         t = timings(lines[run["output"]])
