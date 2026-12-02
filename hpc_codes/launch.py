@@ -123,6 +123,26 @@ def _dispersion(v):
     return DISPERSION_ALIASES.get(key, key)
 
 
+# LAMMPS adds D3 with pair_style dispersion/d3, which only a build with the EXTRA-PAIR package has (kairo F4-5)
+DISPERSION_LIBS = {"lammps": "EXTRA-PAIR"}
+
+
+def _check_dispersion_build(facility, code, method, build) -> None:
+    """kairo F4-5 (live-f4-mlmd-1): with method.dispersion set and no build_id, the plan took the default LAMMPS
+    build, which has no pair_style dispersion/d3, so its job would stop at the input. A build whose recorded
+    variant.libs lack the package is refused, naming the builds that have it. A build without a libs list is
+    not judged (nothing recorded)."""
+    lib = DISPERSION_LIBS.get(code)
+    libs = ((build.get("variant") or {}).get("libs")) if isinstance(build, dict) else None
+    if not lib or not _dispersion((method or {}).get("dispersion")) or not isinstance(libs, list) or lib in libs:
+        return
+    have = [r["build_id"] for r in records.query(facility, "software_registry", {"code": code})
+            if not r.get("removed") and lib in ((r.get("variant") or {}).get("libs") or [])]
+    raise ValueError(f"method.dispersion={method['dispersion']!r} needs a {code} build with {lib}, and "
+                     f"{build['build_id']} has none (its libs: {', '.join(libs)}): pass build_id"
+                     + (f" ({', '.join(have)})" if have else "; no recorded build has it"))
+
+
 def _method_matches(m: dict, k: str, v) -> bool:
     if k == "dispersion":
         return _dispersion(m.get(k)) == _dispersion(v)
@@ -850,6 +870,7 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
         partial = bool(vals.get(f"{prefix}_PARTIAL_NODE"))
         partition = vals.get(f"{prefix}_PARTITION")
         build = packs.resolve_build(facility, code, build_id)
+    _check_dispersion_build(facility, code, method, build)
     exclusive = False         # <CODE>_EXCLUSIVE_FROM_S: a long MLMD leg on a node of its own
     warnings = []
 
