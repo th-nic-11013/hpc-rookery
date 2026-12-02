@@ -17,7 +17,7 @@ from hpc_codes.mcp_tools import _tool
 # In the schema, not only the docstring: small models dropped `steps` on "a cell optimisation
 # of about 30 steps" (kairo L1-launch-01, 2/10 on 2026-11-26) and got no total estimate.
 STEPS = ("MD or optimisation steps the run will take; pass the count the user gives (\"about 30 "
-         "steps\" -> 30). Without it the estimate has no total.")
+         "steps\" -> 30); eval: energy+forces calls, frames x models. Without it the estimate has no total.")
 
 
 @_tool
@@ -153,8 +153,11 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
         code: code pack, e.g. "cp2k".
         run_type: aimd_step, md_step (MLIP or classical MD), single_point,
             geo_opt, cell_opt, train (GPU packs), benchmark (the
-            layout-scan benchmark job) or mc_step (a Monte Carlo point,
-            raspa).
+            layout-scan benchmark job), mc_step (a Monte Carlo point,
+            raspa) or eval (score MLIP models on labelled frames, GPU
+            packs such as mace: steps = frames x models; timed from the
+            MLIP single_point records on the plan's partition and threads,
+            start-up from extra.first_step_s).
         system: mapping with key "atoms" (int, required); optional "label"
             (str, e.g. "UiO-66-conv") finds an exact record, "electrons"
             (int) sharpens "similar". e.g. {"atoms": 456, "label": "UiO-66-conv"}.
