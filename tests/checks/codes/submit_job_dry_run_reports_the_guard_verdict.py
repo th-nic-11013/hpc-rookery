@@ -65,7 +65,7 @@ def submit_job_dry_run_reports_the_guard_verdict():
             # --- guard off: a hand-written spec is accepted, the budget is information only
             off = dry({**hand, "attributes": {**hand["attributes"], "duration": "10:00:00"}})
             assert off["guard"] == "off" and off["verdict"] == "accept" and off["refusals"] == [], off
-            assert off["worst_case"]["core_hours"] == 1120 and off["budget_core_hours"] == 500, off
+            assert off["worst_case"]["core_hours"] == 1176 and off["budget_core_hours"] == 500, off
             assert "bash run.sh" in off["script"] and off["account"] == "rb000000", off["script"]
             assert not (home / ".hpc-agent" / "submit_guard.key").exists(), "the key was made with the guard off"
 
@@ -86,7 +86,7 @@ def submit_job_dry_run_reports_the_guard_verdict():
             good["attributes"] = {**good.get("attributes", {}), "duration": "00:30:00"}
             ok = dry(good)
             assert ok["verdict"] == "accept" and ok["refusals"] == [], ok
-            assert ok["worst_case"]["core_hours"] == 56 and ok["budget_core_hours"] == 500, ok
+            assert ok["worst_case"]["core_hours"] == 112 and ok["budget_core_hours"] == 500, ok
             assert "cp2k.psmp -i sp.inp" in ok["script"], ok["script"]
 
             # --- changed spec: refused, naming the field and both values
@@ -104,11 +104,11 @@ def submit_job_dry_run_reports_the_guard_verdict():
 
             # --- over budget: refused with the numbers
             over = copy.deepcopy(good)
-            over["attributes"]["duration"] = "05:00:00"          # 5 h x 112 cores = 560 > 500
+            over["attributes"]["duration"] = "05:00:00"          # (5 h + 30 min grace) x 112 cores = 616 > 500
             v = dry(over)
             assert v["verdict"] == "refuse" and len(v["refusals"]) == 1, v
-            assert "over the budget of 500 core-h" in v["refusals"][0] and "560 core-h" in v["refusals"][0], v
-            assert v["worst_case"]["core_hours"] == 560, v
+            assert "over the budget of 500 core-h" in v["refusals"][0] and "616 core-h" in v["refusals"][0], v
+            assert v["worst_case"]["core_hours"] == 616, v
             assert v["refusals"][0] == real_error(over)
             submitted.clear()
 
@@ -121,4 +121,4 @@ def submit_job_dry_run_reports_the_guard_verdict():
             os.environ["HPC_SUBMIT_GUARD"] = "0"
             v = dry(over)
             assert v["guard"] == "off" and v["verdict"] == "accept", v
-            assert v["worst_case"]["core_hours"] == 560 and v["budget_core_hours"] == 500, v
+            assert v["worst_case"]["core_hours"] == 616 and v["budget_core_hours"] == 500, v

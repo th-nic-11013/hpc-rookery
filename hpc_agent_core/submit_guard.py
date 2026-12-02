@@ -13,8 +13,9 @@ unaffected. With it on:
   attributes differ from the signed ones. The agent may add name,
   directory, executable (and the other script fields), attributes.duration,
   attributes.account and custom_attributes.signal; nothing else.
-- submit_job refuses a job whose worst case (walltime x nodes x cores per
-  node) is over the facility's core-hour budget, naming the numbers. The
+- submit_job refuses a job whose worst case ((walltime + the facility's
+  overtime grace) x nodes x cores per node) is over the facility's
+  core-hour budget, naming the numbers. The
   budget is ``submit_guard.budget_core_hours`` in ~/.hpc-agent/<slug>.json:
   a number, or a mapping from account to number with "*" for the rest.
   No budget configured means no budget check.
@@ -148,15 +149,43 @@ def _partition_cores(facility: str, queue: str) -> int | None:
     return None
 
 
-def worst_case(facility: str, spec: JobSpec) -> dict | None:
-    """The most a job can cost: walltime x nodes x cores per node, in core-hours.
+def over_time_s(facility: str, queue: str | None) -> int:
+    """How long the scheduler lets a job run past its time limit (Slurm
+    OverTimeLimit), in seconds: the partition's ``over_time_limit_s`` in the
+    facility's facts, else ``partition_defaults.over_time_limit_s``. 0 when
+    the facts give none (Slurm's own default); a value that is not a
+    non-negative number raises, so a bad fact never shrinks a worst case."""
+    try:
+        facts = config.load_facts(facility)
+    except (OSError, ValueError):
+        return 0
+    v = None
+    parts = facts.get("partitions") or []
+    for p in parts if isinstance(parts, list) else []:
+        if isinstance(p, dict) and p.get("name") == queue and "over_time_limit_s" in p:
+            v = p["over_time_limit_s"]
+    if v is None:
+        v = (facts.get("partition_defaults") or {}).get("over_time_limit_s")
+    if v is None:
+        return 0
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+        raise ValueError(f"over_time_limit_s {v!r} in {facility}'s facts must be a number of seconds >= 0")
+    return int(v)
 
-    Cores per node: processes x cores per process (a GPU plan's cores per
-    process are what a GPU is billed as); the partition's whole node when
-    exclusive_node_use is set. None when the walltime cannot be read."""
+
+def worst_case(facility: str, spec: JobSpec) -> dict | None:
+    """The most a job can cost: (walltime + the scheduler's overtime grace) x
+    nodes x cores per node, in core-hours.
+
+    The grace is ``over_time_s`` (HOKUSAI OverTimeLimit=30: a 03:00:00 job
+    may run 03:30:00 and is billed for it, kairo F13-7). Cores per node:
+    processes x cores per process (a GPU plan's cores per process are what a
+    GPU is billed as); the partition's whole node when exclusive_node_use is
+    set. None when the walltime cannot be read."""
     wall = seconds(spec.attributes.duration)
     if wall is None:
         return None
+    over = over_time_s(facility, spec.attributes.queue_name)
     res = spec.resources
     nodes = res.node_count
     procs = res.process_count or res.processes_per_node * nodes
@@ -164,8 +193,8 @@ def worst_case(facility: str, spec: JobSpec) -> dict | None:
     if res.exclusive_node_use:
         cores = max(cores, _partition_cores(facility, spec.attributes.queue_name) or 0)
     cores = int(cores) if float(cores).is_integer() else round(cores, 2)
-    return {"walltime_s": wall, "nodes": nodes, "cores_per_node": cores,
-            "core_hours": round(wall * nodes * cores / 3600, 2)}
+    return {"walltime_s": wall, "over_time_s": over, "nodes": nodes, "cores_per_node": cores,
+            "core_hours": round((wall + over) * nodes * cores / 3600, 2)}
 
 
 def budget(facility: str, account: str | None) -> float | None:
@@ -220,10 +249,11 @@ def check_budget(facility: str, spec: JobSpec) -> None:
         raise ValueError(REFUSED + f"attributes.duration {spec.attributes.duration!r} cannot be read, so "
                          f"the worst case cannot be checked against the {b:g} core-h budget.")
     if wc["core_hours"] > b:
-        h = wc["walltime_s"]
+        h, o = int(wc["walltime_s"]), int(wc["over_time_s"])
+        grace = f" + {o // 60} min overtime grace" if o else ""
         raise ValueError(
-            REFUSED + f"worst case {wc['core_hours']:g} core-h ({h // 3600:02d}:{h % 3600 // 60:02d}:"
-            f"{h % 60:02d} x {wc['nodes']} node(s) x {wc['cores_per_node']} cores) is over the budget of "
+            REFUSED + f"worst case {wc['core_hours']:g} core-h (({h // 3600:02d}:{h % 3600 // 60:02d}:"
+            f"{h % 60:02d}{grace}) x {wc['nodes']} node(s) x {wc['cores_per_node']} cores) is over the budget of "
             f"{b:g} core-h for {facility}"
             + (f" account {spec.attributes.account}" if spec.attributes.account else "")
             + ". Shorten attributes.duration or use fewer nodes, or ask the user to raise "

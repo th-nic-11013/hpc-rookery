@@ -37,6 +37,7 @@
   ],
   "partition_defaults": {
     "wall_time": "01:00:00",
+    "over_time_limit_s": 1800,
     "note": "Billing is the maximum of the weighted resources (PriorityFlags=MAX_TRES): mpc/mpc_l max(cores, GiB); lmc max(cores, GiB/30); gpu/gpu_i max(cores, GiB/4, 28 x GPUs). Nodes are shared core by core between jobs. A job over a partition limit is accepted but never starts (EnforcePartLimits=NO; reason PartitionTimeLimit/PartitionNodeLimit). OverTimeLimit=30 minutes. Node counts and live occupancy change over time — read them with get_resources.",
     "per_project_caps": {"MPC": {"running_cores": 7168, "submitted_jobs": 5000}, "LMC": {"running_cores": 192, "submitted_jobs": 100}, "GPU": {"running_cores": 448, "submitted_jobs": 100}}
   },

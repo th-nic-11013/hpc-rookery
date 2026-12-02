@@ -57,7 +57,7 @@ import math
 import re
 from collections import Counter
 
-from hpc_agent_core import config
+from hpc_agent_core import config, submit_guard
 from hpc_codes import packs, records
 
 RUN_TYPES = ("aimd_step", "md_step", "single_point", "geo_opt", "cell_opt", "train", "benchmark",
@@ -212,7 +212,7 @@ def _benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout
            f"{scan_s} s, each needing {BENCH_RUN_MARGIN_S} s more left to start, plus "
            f"{BENCH_OVERHEAD_S} s start-up; walltime {duration} (at least {_hms(DURATION_FLOOR_S)}, "
            f"at most {_hms(BENCH_MAX_S)}). Stage 3 (VALIDATE_INPUT) is not budgeted: keep it none")
-    worst = round(limit * cores / 3600, 2)
+    worst = round((limit + submit_guard.over_time_s(facility, partition)) * cores / 3600, 2)
     return {"build": {k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
             "layout": {"nodes": 1, "ranks_per_node": cores, "threads_per_rank": 1},
             "basis": {"match": "none", "run_type": "benchmark", "record_ids": [], "options": [], "why": why},
@@ -299,7 +299,8 @@ def _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, l
             "job_spec": job_spec,
             "estimate": {"metric": "wall_s", "value": None, "rough": True, "core_hours_per_unit": None,
                          "total_wall_s": None, "total_core_hours": round(limit * billed / 3600, 2),
-                         "worst_case_core_hours": round(limit * billed / 3600, 2),
+                         "worst_case_core_hours": round((limit + submit_guard.over_time_s(facility, partition))
+                                                        * billed / 3600, 2),
                          "suggested_duration": _hms(limit)},
             "memory": None,
             "benchmark": {"environment": env, "layouts": layouts, "script": "bench_mlmd.sh",

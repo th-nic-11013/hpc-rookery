@@ -109,14 +109,14 @@ def submit_guard_takes_only_signed_launch_plan_specs():
             other = submit_guard.sign("rikyu", js)
             refused({**good, "plan_signature": other}, "'rikyu'")
 
-            # --- budget: worst case = walltime x nodes x cores per node --------------------
+            # --- budget: worst case = (walltime + 30 min overtime grace) x nodes x cores per node
             ppn, cpp = js["resources"]["processes_per_node"], js["resources"]["cpu_cores_per_process"]
             cores = ppn * cpp
             hours = 500 // cores + 1                       # just over the rb000000 budget of 500
             over = copy.deepcopy(good)
             over["attributes"]["duration"] = f"{hours:02d}:00:00"
-            msg = refused(over, "over the budget of 500 core-h", f"{hours * cores:g} core-h",
-                          f"x 1 node(s) x {cores} cores", "account rb000000")
+            msg = refused(over, "over the budget of 500 core-h", f"{(hours + 0.5) * cores:g} core-h",
+                          f"+ 30 min overtime grace) x 1 node(s) x {cores} cores", "account rb000000")
             assert "submit_guard.budget_core_hours" in msg, msg
             # "*" covers other accounts: 100 core-h
             other_acct = copy.deepcopy(good)

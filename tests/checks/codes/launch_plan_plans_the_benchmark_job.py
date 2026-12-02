@@ -37,7 +37,7 @@ def launch_plan_plans_the_benchmark_job():
         cfg = home / "hokusai.json"
         cfg.write_text(json.dumps({"ssh": {"host": "hokusai.example"},
                                    "defaults": {"account": "rb000000"},
-                                   "submit_guard": {"budget_core_hours": 100}}))
+                                   "submit_guard": {"budget_core_hours": 150}}))
         env = {k: v for k, v in os.environ.items()
                if k not in ("HOKUSAI_HOST", "HPC_SUBMIT_GUARD", "HPC_RECORDS_ROOT")}
         env.update(HOME=tmp, HOKUSAI_CONFIG=str(cfg), HPC_RECORDS_USER_DIR=str(home / "records"),
@@ -61,7 +61,7 @@ def launch_plan_plans_the_benchmark_job():
             assert p["layout"] == {"nodes": 1, "ranks_per_node": 112, "threads_per_rank": 1}, p["layout"]
             assert p["basis"]["run_type"] == "benchmark" and p["basis"]["match"] == "none", p["basis"]
             e = p["estimate"]
-            assert e["suggested_duration"] == "00:42:00" and e["worst_case_core_hours"] == 78.4, e
+            assert e["suggested_duration"] == "00:42:00" and e["worst_case_core_hours"] == 134.4, e   # (2520 s + 1800 s grace) x 112
             benv = p["benchmark"]["environment"]
             assert benv == {"BENCH_LIMIT_S": "2520", "SMOKE_LAYOUTS": "28x4 8x14",
                             "SCAN_LAYOUTS": "112x1 56x2 28x4 16x7 8x14 4x28",
@@ -76,7 +76,7 @@ def launch_plan_plans_the_benchmark_job():
                                        VALIDATE_INPUT="none", CP2K_ENV="~/software/cp2k/cp2k_env.sh")
             v = hpc_server.submit_job("hokusai", hpc_server.JobSpec.model_validate(spec), dry_run=True)
             assert v["verdict"] == "accept" and v["refusals"] == [], v
-            assert v["worst_case"]["core_hours"] == 78.4, v["worst_case"]
+            assert v["worst_case"]["core_hours"] == 134.4, v["worst_case"]   # (2520 s + 1800 s grace) x 112
             assert "export BENCH_LIMIT_S=2520" in v["script"] and "bash bench_job.sh" in v["script"], v["script"]
             assert "#SBATCH --exclusive" in v["script"], v["script"]
             # resources stay as signed

@@ -26,7 +26,7 @@ def launch_plan_signs_a_generic_layout_with_no_timings():
         cfg = home / "hokusai.json"
         cfg.write_text(json.dumps({"ssh": {"host": "hokusai.example"},
                                    "defaults": {"account": "rb000000"},
-                                   "submit_guard": {"budget_core_hours": 100}}))
+                                   "submit_guard": {"budget_core_hours": 150}}))
         env = {k: v for k, v in os.environ.items()
                if k not in ("HOKUSAI_HOST", "HPC_SUBMIT_GUARD", "HPC_RECORDS_ROOT")}
         env.update(HOME=tmp, HOKUSAI_CONFIG=str(cfg), HPC_RECORDS_USER_DIR=str(home / "records"),
@@ -65,9 +65,9 @@ def launch_plan_signs_a_generic_layout_with_no_timings():
             v = hpc_server.submit_job("hokusai", hpc_server.JobSpec.model_validate(spec), dry_run=True)
             assert v["verdict"] == "accept" and v["refusals"] == [], v
             long = copy.deepcopy(spec)
-            long["attributes"]["duration"] = "01:00:00"           # 112 core-h > 100
+            long["attributes"]["duration"] = "01:00:00"           # (1 h + 30 min grace) x 112 = 168 core-h > 150; 30 min: 112
             v = hpc_server.submit_job("hokusai", hpc_server.JobSpec.model_validate(long), dry_run=True)
-            assert v["verdict"] == "refuse" and "over the budget of 100 core-h" in v["refusals"][0], v
+            assert v["verdict"] == "refuse" and "over the budget of 150 core-h" in v["refusals"][0], v
 
             # a pack default layout still beats the generic one (and is flagged "pack")
             from hpc_codes import packs
