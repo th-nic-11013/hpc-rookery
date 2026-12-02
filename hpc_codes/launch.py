@@ -27,6 +27,11 @@ layout), each only for the pack that sets it (G38):
   basis.default_layout "generic", flagged in the warnings);
 - <CODE>_GPUS_PER_NODE (with <CODE>_CORES_PER_GPU): a GPU pack. The plan
   takes `gpus`, runs one process per GPU on one node, and needs no timing.
+  <CODE>_GPU_MEM_MIB ({run_type: MiB, "*": MiB}) is the GPU memory per GPU a
+  run asks for, on a facility that shares GPUs by memory (leapfrog's lfq):
+  the plan puts it in attributes.custom_attributes.gpu_mem_mib, so it is
+  signed with the rest (a scoring job asks 3 GB and shares a GPU with a
+  training run; the agent cannot pick its own).
   A GPU pack may also set <CODE>_CPU, the facility's measured CPU layout
   for the same runs (device="cpu"): one process with threads bound to
   cores, on a node of its own if the facility says so.
@@ -359,6 +364,23 @@ def _memory_at(info: dict, nodes: int, rpn: int, node_mib: float | None) -> dict
             "fits": None if limit is None else peak <= limit}
 
 
+def _gpu_mem_mib(facility, code, prefix, vals, run_type) -> int | None:
+    """<CODE>_GPU_MEM_MIB's GPU memory per GPU for run_type ("*" for the rest), or None when the
+    pack sets none (the facility's default applies)."""
+    table = vals.get(f"{prefix}_GPU_MEM_MIB")
+    if table is None:
+        return None
+    raw = table.get(run_type, table.get("*")) if isinstance(table, dict) else None
+    if raw is None and isinstance(table, dict):
+        raise ValueError(f"{facility}'s {code} pack sets {prefix}_GPU_MEM_MIB for {sorted(table)}, not for "
+                         f"run_type {run_type!r}: plan one of those, or add it to "
+                         f"facilities/{facility}/codes/{code}/values.json")
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+        raise ValueError(f"{facility}'s {prefix}_GPU_MEM_MIB must map run types to whole MiB > 0, "
+                         f"got {table!r}")
+    return raw
+
+
 def _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, gpus) -> dict:
     """A GPU pack's plan: one process per GPU on one node, no timing needed."""
     per_node, per_gpu = int(vals[f"{prefix}_GPUS_PER_NODE"]), int(vals[f"{prefix}_CORES_PER_GPU"])
@@ -372,12 +394,17 @@ def _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, g
     partition = vals.get(f"{prefix}_PARTITION")
     subs = {k: v for k, v in vals.items() if not isinstance(v, (dict, list))}
     subs.update(R=gpus, T=per_gpu, N=1, G=gpus, env_script=build["env_script"])
+    attributes = {"queue_name": partition} if partition else {}
+    mem = _gpu_mem_mib(facility, code, prefix, vals, run_type)
+    if mem is not None:
+        attributes["custom_attributes"] = {"gpu_mem_mib": str(mem)}
     job_spec = {**_fill(launch, subs),
                 "resources": {"node_count": 1, "processes_per_node": gpus,
                               "cpu_cores_per_process": per_gpu, "gpus": gpus},
-                "attributes": {"queue_name": partition} if partition else {}}
-    why = (f"{gpus} GPU(s), one process each with {per_gpu} cores (what a GPU is billed as); "
-           "no timing is recorded for GPU runs, so there is no estimate")
+                "attributes": attributes}
+    why = (f"{gpus} GPU(s), one process each with {per_gpu} cores (what a GPU is billed as)"
+           + (f", {mem} MiB of GPU memory each ({prefix}_GPU_MEM_MIB for {run_type})" if mem is not None else "")
+           + "; no timing is recorded for GPU runs, so there is no estimate")
     return {"build": {k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
             "layout": {"nodes": 1, "ranks_per_node": gpus, "threads_per_rank": per_gpu, "gpus": gpus,
                        "distributed": gpus > 1},
