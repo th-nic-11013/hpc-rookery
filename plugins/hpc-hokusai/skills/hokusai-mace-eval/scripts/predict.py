@@ -18,6 +18,10 @@ it is recorded, never applied, and mlip_compare refuses a file whose
 dispersion differs from the labels'.
 
 From the T1 scratch script eval_models.py (HOKUSAI job 9751103, 2026-11-09).
+
+The source is hyogo/mace/predict.py: mace_make_finetune writes it into every run folder as
+eval/predict.py, and hpc-rookery keeps a copy in its mace pack (codes/mace/eval/scripts/predict.py,
+refreshed by its scripts/sibling_sync.py). Change it here.
 """
 import argparse
 import hashlib

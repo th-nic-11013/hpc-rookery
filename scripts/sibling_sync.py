@@ -9,7 +9,8 @@ keeps three kinds of copy, refreshed from their checkouts next to this one
   repo's tool_manifest.json (its scripts/tool_manifest.py writes it). The
   code-pack check reads them to know which tools and arguments exist.
 - skill scripts: yagura modules the structure-making skill ships as
-  standalone scripts (codes/common/structure-making/scripts/).
+  standalone scripts (codes/common/structure-making/scripts/), and hyogo's
+  MACE scorer (codes/mace/eval/scripts/predict.py).
 - the MCP shim: hpc_agent_core/mcp_server.py, yagura/mcp_server.py and
   hyogo/mcp_server.py are deliberate copies from `import sys` on. Never
   synced, only compared: change all three together.
@@ -35,6 +36,9 @@ COPIES = [
     ("codes/common/structure-making/scripts/inspect_cif.py", "yagura", "yagura/inspect_cif.py"),
     ("codes/common/structure-making/scripts/to_extxyz.py", "yagura", "yagura/to_extxyz.py"),
     ("codes/common/structure-making/scripts/trajectory.py", "yagura", "yagura/analysis/trajectory.py"),
+    # the MACE scorer: hyogo's mace_make_finetune ships it in every run folder (eval/predict.py), the
+    # mace-eval skill uploads this copy (kairo live-mace-1 gap 5)
+    ("codes/mace/eval/scripts/predict.py", "hyogo", "hyogo/mace/predict.py"),
 ]
 SHIMS = {"yagura": "yagura/mcp_server.py", "hyogo": "hyogo/mcp_server.py"}
 
