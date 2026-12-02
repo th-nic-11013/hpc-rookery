@@ -5,11 +5,13 @@
 - **ADMM** — CP2K's trick of computing exact exchange in a small auxiliary basis and correcting the difference with a GGA, making hybrids ~10× cheaper.
 - **Affine-scaled reference** — the reference structure stretched with the cell, keeping each atom's fractional coordinates, so a frame's displacement from it shows atoms moving, not the box changing size.
 - **AppleDouble (`._*` files)** — hidden companion files macOS adds when it copies or tars a file, holding its Finder metadata; junk on a Linux cluster, so folder uploads skip them.
+- **Autostash** — git tucking uncommitted edits into a temporary stash so a pull can run, then putting them back. If putting them back fails, the edits stay in `git stash list` until restored by hand.
 - **AUX_FIT** — the per-kind line in CP2K that names the small auxiliary basis ADMM uses for exact exchange.
 - **Bagging** — training each ensemble member on a different resample of the data, so members disagree most where the data are thin.
 - **Band groups (VASP)** — the MPI ranks split into teams that each work on a share of the bands: ranks / (KPAR × NCORE). VASP silently rounds NBANDS up to a multiple of it, so a new NCORE can change the band count; `vasp_make_incar` checks it.
 - **Block averaging** — splitting a run into consecutive blocks and using the spread between block results as the error, so correlated frames aren't counted as independent.
 - **Block hold-out** — keep whole time windows of a run (e.g. its last 50 ps) out of training, because MD frames 25 fs apart are near copies and a random split would leak.
+- **Break-even queue wait** — how much longer a GPU job may wait in the queue than the CPU job and still finish first: CPU wall time minus GPU wall time (`launch_plan`'s `device_choice`).
 - **CBMC** — configurational-bias Monte Carlo: a molecule is inserted or regrown by trying several positions and orientations and picking one by its Boltzmann weight, so insertions into crowded pores still get accepted.
 - **CFCMC** — continuous fractional component Monte Carlo: a molecule is inserted gradually (its interactions scaled by λ from 0 to 1) instead of all at once, so insertions into dense or strongly binding pores (water in a MOF) still get accepted.
 - **Collective variable (CV)** — one number that summarises a configuration (a distance, a torsion angle, a coordination number), chosen so it tells apart the states you care about.
@@ -25,6 +27,7 @@
 - **dpdata / cp2kdata** — existing Python libraries that read DFT outputs (CP2K among them) into training-data formats; both need `PRINT_LEVEL MEDIUM` CP2K outputs.
 - **E0s** — the per-element energies of isolated atoms that MACE subtracts before learning; they must match the level of theory of the labels.
 - **ECV (expansion collective variable)** — in OPES_EXPANDED, the per-target-ensemble energy shift ΔUᵢ(x) that tells the bias how much more likely x is at (Tᵢ, Pᵢ) than at the simulated T₀, P₀.
+- **Egg-box effect** — small, position-dependent errors in energy and forces because a real-space grid DFT code feels where each atom sits relative to the grid points; worst for hard pseudopotentials (O), shrinks with a higher cutoff.
 - **Embedding endpoint** — the server that turns text into vectors so `search_docs` can rank guide sections by meaning, not just keywords.
 - **EOS fit** — fitting a volume-vs-pressure curve (typically Birch–Murnaghan) to get the bulk modulus K0 and its pressure derivative K0′.
 - **Error floor** — the error a model keeps even on frames it trained on; like a ruler's smallest tick, more of the same data does not get below it, only a better model or longer training does.
@@ -46,6 +49,7 @@
 - **Huang-Rhys factor** — a per-vibration number saying how strongly that vibration is shaken by an electronic transition; large values give a long vibrational progression in the band.
 - **Hybrid functional** — mixes a fraction of exact (Hartree–Fock) exchange into DFT exchange (PBE0, r²SCAN0: 25 %), which mainly fixes too-small band gaps.
 - **hybrid/overlay** — LAMMPS pair style that adds several potentials on the same atoms, e.g. MACE plus a D3 dispersion correction.
+- **Install plan** — what `env_check` writes for missing Python packages (what, where, how big, the exact command), signed with the G95 key so `env_install` runs it unchanged, once, after a human's yes.
 - **Job dependency (afterok)** — `sbatch --dependency=afterok:<id>` holds a job until job `<id>` ends with exit 0; a clean CP2K WALLTIME stop also counts, so the job script must check the earlier run converged.
 - **Joint file** — a shared file many gaps must edit (one big test file, a central server, a version number); joints are what make parallel work collide.
 - **kairo** — the stage runner for the hand-off: runs the S0–S5 loop over the five MCP servers, with gates, approvals, the soft monitor and decision records (`~/Downloads/research/kairo`).
@@ -54,10 +58,12 @@
 - **Label run (CP2K)** — a single point written with `cp2k_make_input(purpose="label")`: energy, forces and analytical stress all printed in the `.out`, with the D3 choice stated explicitly.
 - **Label sensitivity** — how much the training targets (energies, forces) change when you swap the DFT functional used to compute them; if small, use the cheaper functional.
 - **Layout override** — `launch_plan(nodes=N, layout="RxT")`: plan a run at one of the layouts the system was benchmarked at (a valid record, same label, method and run type) instead of the best one, so cost can be traded for time without guessing; any other layout is refused until it is benchmarked.
+- **LAYOUT.md (densho)** — the per-project file in `notes/` that names its topic folders and the filename patterns and keywords for each; `filing.py` uses it to say where a note goes and to build the notes index.
 - **Lesson (kairo)** — a densho entry of at most 200 characters recording what went wrong, why, and the fix. kairo writes one whenever the planner or a human steps in, and shows a stage's lessons to the worker before that stage the next time (the self-improving loop).
 - **LoRA (fine-tuning)** — training only small added low-rank matrices while the foundation model's own weights stay frozen; cheap, and it forgets less than retraining everything.
 - **MACE descriptor** — the numbers a MACE model computes for each atom's local environment before predicting energy; averaged per element, they act as a fingerprint of a whole frame for picking diverse training frames.
 - **MatPES** — a public ~400k-structure DFT dataset (PBE and r²SCAN, no dispersion) sampled from 300 K MD, used to train foundation MLIPs such as MACE-MATPES-r2SCAN-0.
+- **MC step** — one Monte Carlo trial move (translate, rotate, swap, ...); RASPA counts a cycle as max(20, N) steps, so launch_plan times RASPA runs in seconds per MC step, which stays nearly flat as a box fills.
 - **MCP server instructions** — a free-text field a server returns at connection time that every client puts into the model's context, like a cover letter sent with the tool catalog; the one routing hint that reaches an agent whether or not it has skills installed.
 - **Meta-GGA (e.g. r²SCAN)** — a functional that also uses the kinetic-energy density, one rung above GGA (PBE/revPBE); better bonding at modest extra cost.
 - **Metadynamics** — enhanced sampling that adds small energy "hills" where the CV has already been, so the system is pushed over barriers it would rarely cross on its own; well-tempered metadynamics shrinks the hills over time.
@@ -101,6 +107,7 @@
 - **Schedulable memory** — what Slurm can still hand to a new job on a node (its configured memory minus what running jobs asked for, capped per job by MaxMemPerNode), not the memory the OS reports free.
 - **Screened hybrid (HSE06)** — a hybrid whose exact exchange is switched off at long range, so it converges well in periodic solids.
 - **Scripted backend** — a stand-in "model" that replays fixed tool calls per stage, so the agent loop can be tested with no model and no cost.
+- **Section anchor (`file.md#name`)** — a link that jumps to one section inside a file rather than its top; merged notes keep each old file as a section whose anchor is the old file name.
 - **Self-Improvement Memory (SIM)** — a log an agent-tuning loop rereads, holding each tried edit with its root cause, predicted and observed outcome (arXiv 2611.18856).
 - **SessionStart hook** — a command Claude Code runs when a session opens; agent-notes uses it to print the project's notebook index.
 - **Shared H** — an H still nearest its own atom but also within bond distance of a second one (a very short hydrogen bond, e.g. the μ3-OH proton half-way to another O in a collapsed cell); reported, not treated as a proton transfer.
@@ -118,6 +125,7 @@
 - **Tamm-Dancoff approximation (TDA)** — a simplification of TDDFT that keeps only excitations (drops de-excitations), turning the problem into an ordinary eigenvalue problem.
 - **TDDFPT** — CP2K's linear-response TDDFT module: it gets excited-state energies (and forces) as a perturbation of the ground state, without propagating in time.
 - **Thermodynamic integration** — get a free-energy difference by integrating an average you can measure along a path, e.g. F(V) = −∫⟨P⟩ dV over a series of fixed-volume MD runs.
+- **Thin-cell check** — label one frame in a small cell and again tiled to a larger cell, then compare energy per atom and per-atom forces, to see whether the small (Γ-only) cell gives the same labels.
 - **TIP4P/2005** — rigid four-site water model: Lennard-Jones on O, charges on the two H and on a massless M site 0.1546 Å from O along the bisector; the M site is dropped when frames go to DFT or an MLIP.
 - **TMMC** — transition-matrix Monte Carlo: samples every loading N and records move probabilities between them to get the free energy vs N, so the equilibrium adsorption step falls out directly instead of two stuck hysteresis branches.
 - **Tool manifest** — a repo's `tool_manifest.json`: every MCP tool it serves and its argument names; rookery keeps yagura's and hyogo's copies (`scripts/sibling_sync.py`) to check its skills call real tools.

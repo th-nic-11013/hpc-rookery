@@ -1,0 +1,5 @@
+ENV=ok
+BIN=/home/thnic123/software/mlip/2026.10/raspa3/root/usr/bin/raspa3
+RASPA_DIR=/lustre/home/thnic123/software/mlip/2026.10/raspa3/root/usr/share/raspa3
+SHARE=ok
+RPMVER=3.0.30

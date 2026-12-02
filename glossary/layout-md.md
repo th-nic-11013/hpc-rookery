@@ -1,0 +1,1 @@
+**LAYOUT.md (densho)** — the per-project file in `notes/` that names its topic folders and the filename patterns and keywords for each; `filing.py` uses it to say where a note goes and to build the notes index.

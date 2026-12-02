@@ -23,7 +23,7 @@ structure) and the cost, and wait for permission before any submit.
   `lammps_make_input`, `lammps_parse_log`, `plumed_make_input` (the hyogo
   server; local), `launch_plan`, `fs_ls`, `fs_mkdir`, `fs_upload`,
   `render_job_script`, `submit_job`, `get_job_status`, `fs_tail`,
-  `fs_download`, `records_append`.
+  `fs_download`, `records_append`, `lammps_bench_records`.
 - **Preconditions:** a LAMMPS-metatomic build in `software_registry`
   (`hokusai-records`); the user's approval of the run table and cost.
 - **Done when:** every run ended (log finished, no `ERROR`, finite thermo),
@@ -77,11 +77,11 @@ lammps_make_input(data=<the whole result above>, model="<.pt path on the cluster
   decompression ramp adds `pressure_end_bar` (the target moves linearly
   over the run). A ramp puts a transition at a rough pressure (it
   overshoots at a finite rate); holds at a few pressures around it pin it.
-  A decompression starts from the compressed run's restart
-  (`restart_from`).
-- **Frames:** `npt` dumps `frames.dump` with each frame's box (the cell
-  is what changes); `nvt`/`nve` dump `traj.xyz`. 50 fs (100 steps at
-  0.5 fs) is the stride active-learning pools have used.
+  Legs that start from another run's end are below (scans and cycles).
+- **Frames:** every MD mode dumps `frames.dump` with each frame's box (the
+  cell is what changes in NPT; NVT frames then need no data file beside
+  them). 50 fs (100 steps at 0.5 fs) is the stride active-learning pools
+  have used.
 - **Seeds:** every run its own seed, written in the run table. A held-out
   test set comes from a whole run with its own seed, never from frames
   next to training picks.
@@ -92,6 +92,43 @@ lammps_make_input(data=<the whole result above>, model="<.pt path on the cluster
   `plumed_path`.
 - Read every warning `lammps_make_input` returns.
 
+### Scans and cycles: legs from a restart
+
+A compression-decompression cycle is a table of legs, each its own run
+folder and job, each starting from an earlier leg's `md.restart.final`
+(copy it into the new folder):
+
+| leg | what | `lammps_make_input` |
+|---|---|---|
+| ramp up | 1 bar → P over the run | `pressure_bar=1, pressure_end_bar=P` (fresh start) |
+| ramp down | P → 1 bar from the compressed end | `restart_from=..., new_leg=True, pressure_bar=P, pressure_end_bar=1` |
+| hold | 0 GPa after the ramp down | `restart_from=..., new_leg=True, pressure_bar=1` |
+| hot hold | the same end state at a higher T | `restart_from=..., new_leg=True, rescale_velocities=True, temperature_k=450` |
+
+- `new_leg=True` resets the clock (`reset_timestep 0`): the leg's log,
+  dumps and restarts count from 0. Leave it out for a **continuation** of a
+  run that stopped at its walltime (from its newest `md.restart.a/.b`):
+  the step count carries on. A continued ramp restarts from `pressure_bar`,
+  so set that to where the stopped run's target had got to (the tool warns).
+- `rescale_velocities=True` scales the restart's velocities to
+  `temperature_k`; without it the thermostat drags them there over a few
+  `tdamp`.
+- Write the table into the campaign notes before submitting (leg, P, T,
+  steps, start, afterok, wall). Legs that depend on each other go in with
+  a Slurm `afterok` dependency or one at a time; each submit is the user's yes.
+- A long leg goes on a node of its own: a leg sharing a node ran at half
+  speed (cycle D1, 2026-11-29). `launch_plan` with `steps` does this itself
+  where the pack sets `LAMMPS_EXCLUSIVE_FROM_S` (`exclusive_node_use`,
+  billed for every core): each separate leg is billed for its whole node,
+  so N legs cost N nodes. Check steps/h in the log after the first hour.
+- One leg per job, always (also independent runs: each seed, temperature
+  or pressure of a scan). Two copies side by side in one job only when the
+  user asks for packing.
+- "Is the cycle reversible?" is answered per leg end by `framework_check`
+  against the start structure (hard frames, metal-O coordination),
+  `trajectory_rdf` peak positions, `linker_orientation` (ring flips) and
+  the volume from `lammps_parse_log`'s `tail`.
+
 ## 3. Layout, cost and submit
 
 ```text
@@ -101,13 +138,36 @@ launch_plan(facility="hokusai", code="lammps", run_type="md_step",
 
 Quote `estimate` and `basis.match`; with no `md_step` record for a
 similar system, say the walltime is a guess and keep the first run short.
-One run per folder: `fs_ls` the folder first, it must not exist or be
+Where a GPU run of the system is timed, the plan carries `device_choice`:
+tell the user both times, the speedup and `why` (the GPU finishes first
+only while its extra queue wait stays under `gpu_saves_wall_s`), and
+plan again with `device="gpu"` if they pick it. A layout on part of a
+node warns that its timing assumed a quiet node; a long leg is planned on
+the node alone and billed for all of it: tell the user the cost.
+One run per folder and per job: `fs_ls` the folder first, it must not exist or be
 empty (two sessions once submitted the same run into one folder 35 s
 apart). Then `fs_mkdir`, `fs_upload` `start.data`, the input and (if
 any) the PLUMED file, merge `launch_plan`'s `job_spec` into the spec,
 `render_job_script` (show it), `submit_job`. The run script should end
 by printing `grep -c "ITEM: TIMESTEP" frames.dump` and the `Loop time`
 line, so `fs_tail` of the job output answers "did it finish" alone.
+
+### No timing for this system: benchmark first
+
+One job times every case at every layout; don't write a driver script.
+Per case, `lammps_make_input(mode="time", steps={"warm": n, "timed": m})`
+(`ensemble="npt"` for an NPT timing, warm-up included; for a cpu-vs-cuda
+check, `mode="single_point"`: its `forces.dump` goes through yagura
+`structure_to_extxyz` and `labels_compare(pair="index")`). Upload each as
+`<bench>/cases/<case>/in.lmp` with its data file, and this skill's
+`scripts/bench_mlmd.sh` to `<bench>/`. Then
+`launch_plan(code="lammps", run_type="benchmark", system=...)` (CPU: a node
+to itself, layouts like 1x56, 1x28, 2x1x56 = two copies side by side;
+`device="gpu"`: one GPU), submit its `job_spec` with
+`executable="bash bench_mlmd.sh"` in `<bench>/`, and when it ends:
+`lammps_bench_records(cases={<case>: <system block>}, method=...,
+bench_dir=<bench>, device=..., job_ids=[...])` appends one record per case
+and layout. Plan again: the estimate is now exact.
 
 ## 4. Read the run
 
@@ -152,8 +212,14 @@ with a committee (`hokusai-mace-eval`'s `predict.py` per member, then
   (`mtt`, `mace`) run in the same environment.
 - **Layout:** partition `mpc`, 1 rank x 56 threads, bound to cores
   (`srun --mpi=pmix --ntasks=1 --cpus-per-task=56 --cpu-bind=cores`,
-  `OMP_PLACES=cores OMP_PROC_BIND=close PMIX_MCA_psec=native`); a run uses
-  half a node, so two runs share one.
+  `OMP_PLACES=cores OMP_PROC_BIND=close PMIX_MCA_psec=native`). A leg of
+  30 min or more asks for the node alone (`LAMMPS_EXCLUSIVE_FROM_S` 1800,
+  `exclusive_node_use`, 112 cores billed): sharing a node halved the speed
+  (cycle D1). Shorter legs may share the node with other users' jobs.
+- **One leg per job** (one temperature, one pressure, one seed): each long
+  leg is billed for its whole node, so N legs cost N nodes; show that in
+  the plan. Two copies side by side in one job (the `2x1x56` benchmark
+  layout) is a measured record, used only when the user asks for packing.
 - **Measured speed:** UiO-66 primitive (456 atoms), round-2 fine-tune,
   float32: 0.20-0.33 s/step at 0.5 fs (static holds faster, collapsed
   cells slower): 40,000 steps (20 ps) fit in a 7 h request, 100,000

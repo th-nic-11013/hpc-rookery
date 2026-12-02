@@ -1,0 +1,274 @@
+ENV=ok
+BIN=/home/thnic123/software/mlip/2026.10/lammps-cpu-d3/bin/lmp_mpi
+
+Large-scale Atomic/Molecular Massively Parallel Simulator - 4 Jul 2026
+Git info (metatomic / e0596a5)
+
+Usage example: /home/thnic123/software/mlip/2026.10/lammps-cpu-d3/bin/lmp_mpi -var t 300 -echo screen -in in.alloy
+
+List of command-line options supported by this LAMMPS executable:
+
+-echo none/screen/log/both  : echoing of input script (-e)
+-help                       : print this help message (-h)
+-in none/filename           : read input from file or stdin (default) (-i)
+-kokkos on/off ...          : turn KOKKOS mode on or off (-k)
+-log none/filename          : where to send log output (-l)
+-mdi '<mdi flags>'          : pass flags to the MolSSI Driver Interface
+-mpicolor color             : which exe in a multi-exe mpirun cmd (-m)
+-cite                       : select citation reminder style (-c)
+-nocite                     : disable citation reminder (-nc)
+-nonbuf                     : disable screen/logfile buffering (-nb)
+-package style ...          : invoke package command (-pk)
+-partition size1 size2 ...  : assign partition sizes (-p)
+-plog basename              : basename for partition logs (-pl)
+-pscreen basename           : basename for partition screens (-ps)
+-restart2data rfile dfile ... : convert restart to data file (-r2data)
+-restart2dump rfile dgroup dstyle dfile ... 
+                            : convert restart to dump file (-r2dump)
+-restart2info rfile         : print info about restart rfile (-r2info)
+-reorder topology-specs     : processor reordering (-r)
+-screen none/filename       : where to send screen output (-sc)
+-skiprun                    : skip loops in run and minimize (-sr)
+-suffix gpu/intel/kk/opt/omp: style suffix to apply (-sf)
+-var varname value          : set index style variable (-v)
+
+OS: Linux "Red Hat Enterprise Linux 8.10 (Ootpa)" 4.18.0-553.182.1.el8_10.x86_64 x86_64
+
+Compiler: GNU C++ 13.2.0 with OpenMP 4.5
+C++ standard: C++20
+Using fmt library emulation with std::format
+Embedded JSON class version: 3.12.0
+
+MPI v3.1: Open MPI v4.1.6, package: Open MPI r21234@hokusai5 Distribution, ident: 4.1.6, repo rev: v4.1.6, Sep 30, 2023
+
+Accelerator configuration:
+
+OPENMP package API: OpenMP
+OPENMP package precision: double
+OpenMP standard: OpenMP 4.5
+
+FFT information:
+
+FFT precision  = double
+FFT engine  = mpiFFT
+FFT library = KISS
+
+Active compile time flags:
+
+-DLAMMPS_GZIP
+-DLAMMPS_SMALLBIG
+sizeof(smallint): 32-bit
+sizeof(imageint): 32-bit
+sizeof(tagint):   32-bit
+sizeof(bigint):   64-bit
+
+Available compression formats:
+
+Extension: .gz     Command: gzip
+Extension: .bz2    Command: bzip2
+Extension: .zst    Command: zstd
+Extension: .xz     Command: xz
+Extension: .lzma   Command: xz
+Extension: .lz4    Command: lz4
+Extension: .br     Command: brotli
+
+
+Installed packages:
+
+EXTRA-COMPUTE EXTRA-DUMP EXTRA-FIX EXTRA-PAIR KSPACE ML-METATOMIC MOLECULE 
+OPENMP PLUMED RIGID 
+
+List of individual style options included in this LAMMPS executable
+
+* Atom styles:
+
+angle           atomic          body            bond            charge          
+ellipsoid       full            hybrid          line            molecular       
+sphere          template        tri             
+
+* Integrate styles:
+
+respa           respa/omp       verlet          
+
+* Minimize styles:
+
+cg              fire/old        fire            hftn            quickmin        
+sd              
+
+* Pair styles:
+
+beck            beck/omp        bondval         bondval/vec     born            
+born/coul/dsf   born/coul/dsf/omp               born/coul/long  
+born/coul/long/omp              born/coul/msm   born/coul/msm/omp               
+born/coul/wolf  born/coul/wolf/omp              born/gauss      born/gauss/omp  
+born/omp        buck            buck/coul/cut   buck/coul/cut/omp               
+buck/coul/long  buck/coul/long/omp              buck/coul/msm   
+buck/coul/msm/omp               buck/long/coul/long             
+buck/long/coul/long/omp         buck/mdf        buck/mdf/omp    buck/omp        
+cosine/squared  cosine/squared/omp              coul/ctip       coul/cut        
+coul/cut/global coul/cut/global/omp             coul/cut/omp    coul/debye      
+coul/debye/omp  coul/diel       coul/diel/omp   coul/dsf        coul/dsf/omp    
+coul/esp        coul/exclude    coul/exclude/omp                coul/long       
+coul/long/omp   coul/msm        coul/msm/omp    coul/slater/cut 
+coul/slater/cut/omp             coul/slater/long                
+coul/slater/long/omp            coul/streitz    coul/streitz/omp                
+coul/wolf       coul/wolf/omp   meam/c          reax            reax/c          
+mesont/tpm      awpmd/cut       dispersion/d3   e3b             e3b/omp         
+gauss           gauss/cut       gauss/cut/omp   gauss/omp       harmonic/cut    
+harmonic/cut/omp                hbond/dreiding/lj               
+hbond/dreiding/lj/omp           hbond/dreiding/morse            
+hbond/dreiding/morse/omp        hybrid          hybrid/omp      hybrid/molecular                
+hybrid/molecular/omp            hybrid/overlay  hybrid/overlay/omp              
+hybrid/scaled   hybrid/scaled/omp               lennard/mdf     lennard/mdf/omp 
+lj96/cut        lj96/cut/omp    lj/charmm/coul/charmm           
+lj/charmm/coul/charmm/implicit  lj/charmm/coul/charmm/implicit/omp              
+lj/charmm/coul/charmm/omp       lj/charmm/coul/long             
+lj/charmm/coul/long/omp         lj/charmm/coul/msm              
+lj/charmm/coul/msm/omp          lj/charmmfsw/coul/charmmfsh     
+lj/charmmfsw/coul/charmmfsh/omp lj/charmmfsw/coul/long          
+lj/charmmfsw/coul/long/omp      lj/cubic        lj/cubic/omp    lj/cut          
+lj/cut/coul/cut lj/cut/coul/cut/omp             lj/cut/coul/debye               
+lj/cut/coul/debye/omp           lj/cut/coul/dsf lj/cut/coul/dsf/omp             
+lj/cut/coul/esp lj/cut/coul/long                lj/cut/coul/long/omp            
+lj/cut/coul/msm lj/cut/coul/msm/omp             lj/cut/coul/wolf                
+lj/cut/coul/wolf/omp            lj/cut/omp      lj/cut/sphere   
+lj/cut/sphere/omp               lj/cut/tip4p/cut                
+lj/cut/tip4p/cut/omp            lj/cut/tip4p/long               
+lj/cut/tip4p/long/omp           lj/expand       lj/expand/coul/long             
+lj/expand/coul/long/omp         lj/expand/omp   lj/expand/sphere                
+lj/expand/sphere/omp            lj/gromacs      lj/gromacs/coul/gromacs         
+lj/gromacs/coul/gromacs/omp     lj/gromacs/omp  lj/long/coul/long               
+lj/long/coul/long/omp           lj/long/tip4p/long              
+lj/long/tip4p/long/omp          lj/mdf          lj/mdf/omp      lj/pirani       
+lj/pirani/omp   lj/relres       lj/relres/omp   lj/smooth       lj/smooth/linear                
+lj/sf           lj/smooth/linear/omp            lj/sf/omp       lj/smooth/omp   
+metatomic       metatomic_1     metatomic_2     metatomic_3     metatomic_4     
+metatomic_5     metatomic_6     metatomic_7     metatomic_8     metatomic_9     
+mie/cut         mie/cut/omp     momb            momb/omp        morse           
+morse/omp       morse/smooth/linear             morse/smooth/linear/omp         
+nm/cut          nm/cut/coul/cut nm/cut/coul/cut/omp             nm/cut/coul/long                
+nm/cut/coul/long/omp            nm/cut/omp      nm/cut/split    nm/cut/split/omp                
+pedone          pedone/omp      soft            soft/omp        table           
+table/omp       tip4p/cut       tip4p/cut/omp   tip4p/long      tip4p/long/omp  
+ufm             ufm/omp         wf/cut          wf/cut/omp      yukawa          
+yukawa/omp      zbl             zbl/omp         zero            
+
+* Bond styles:
+
+fene            fene/expand     fene/expand/omp fene/omp        gromos          
+gromos/omp      harmonic        harmonic/omp    hybrid          morse           
+morse/omp       quartic         quartic/omp     table           table/omp       
+zero            
+
+* Angle styles:
+
+charmm          charmm/omp      cosine          cosine/omp      cosine/squared  
+cosine/squared/omp              harmonic        harmonic/omp    hybrid          
+table           table/omp       zero            
+
+* Dihedral styles:
+
+charmm          charmm/omp      charmmfsw       charmmfsw/omp   harmonic        
+harmonic/omp    hybrid          multi/harmonic  multi/harmonic/omp              
+opls            opls/omp        table           table/omp       zero            
+
+* Improper styles:
+
+cvff            cvff/omp        harmonic        harmonic/omp    hybrid          
+umbrella        umbrella/omp    zero            
+
+* KSpace styles:
+
+esp             ewald           ewald/dipole    ewald/dipole/spin               
+ewald/disp      ewald/disp/dipole               ewald/omp       zero            
+msm             msm/cg          msm/cg/omp      msm/omp         pppm            
+pppm/cg         pppm/cg/omp     pppm/dipole     pppm/dipole/spin                
+pppm/disp       pppm/disp/omp   pppm/disp/tip4p pppm/disp/tip4p/omp             
+pppm/omp        pppm/rk         pppm/stagger    pppm/tip4p      pppm/tip4p/omp  
+
+* Fix styles
+
+adapt           addforce        addtorque       addtorque/group ave/atom        
+ave/chunk       ave/correlate   ave/correlate/long              ave/grid        
+ave/histo       ave/histo/weight                ave/moments     ave/time        
+aveforce        balance         baoab           box/relax       cmap            
+controller      deform          deform/pressure deposit         atc             
+ave/spatial     ave/spatial/sphere              lb/pc           
+lb/rigid/pc/sphere              nve/awpmd       poems           reax/c/bonds    
+reax/c/species  drag            dt/reset        efield          efield/tip4p    
+ehex            electron/stopping               electron/stopping/fit           
+enforce2d       evaporate       external        ffl             filter/corotate 
+flow/gauss      gjf             gld             gle             gravity         
+gravity/omp     halt            heat            ilves           indent          
+langevin        lineforce       metatomic       momentum        momentum/chunk  
+move            nonaffine/displacement          nph             nph/omp         
+nph/sphere      nph/sphere/omp  npt             npt/cauchy      npt/omp         
+npt/sphere      npt/sphere/omp  numdiff         numdiff/virial  nve             
+nve/limit       nve/noforce     nve/omp         nve/sphere      nve/sphere/omp  
+nvk             nvt             nvt/omp         nvt/sllod       nvt/sllod/omp   
+nvt/sphere      nvt/sphere/omp  oneway          pafi            pair            
+planeforce      plumed          press/berendsen press/langevin  print           
+property/atom   rattle          recenter        restrain        rhok            
+rigid           rigid/nph       rigid/nph/omp   rigid/nph/small rigid/npt       
+rigid/npt/omp   rigid/npt/small rigid/nve       rigid/nve/omp   rigid/nve/small 
+rigid/nvt       rigid/nvt/omp   rigid/nvt/small rigid/omp       rigid/small     
+rigid/small/omp set             setforce        shake           smd             
+spring          spring/chunk    spring/rg       spring/self     store/force     
+store/state     temp/berendsen  temp/csld       temp/csvr       temp/rescale    
+thermal/conductivity            ti/spring       tmd             ttm             
+ttm/grid        ttm/mod         ttm/thermal     tune/kspace     vector          
+viscosity       viscous         viscous/sphere  wall/ees        wall/flow       
+wall/harmonic   wall/harmonic/outside           wall/harmonic/returned          
+wall/lj1043     wall/lj126      wall/lj93       wall/morse      wall/reflect    
+wall/reflect/stochastic         wall/region     wall/region/ees wall/table      
+
+* Compute styles:
+
+ackland/atom    ackland/atom/omp                adf             aggregate/atom  
+angle           angle/local     angmom/chunk    ave/sphere/atom 
+ave/sphere/atom/omp             basal/atom      bond            bond/local      
+born/matrix     centro/atom     centro/atom/omp centroid/stress/atom            
+chunk/atom      chunk/spread/atom               cluster/atom    cna/atom        
+cna/atom/omp    cnp/atom        cnp/atom/omp    com             com/chunk       
+composition/atom                coord/atom      coord/atom/omp  count/type      
+mesont          dihedral        dihedral/local  dipole          dipole/chunk    
+dipole/tip4p    dipole/tip4p/chunk              displace/atom   efield/wolf/atom                
+entropy/atom    entropy/atom/omp                erotate/rigid   erotate/sphere  
+erotate/sphere/atom             erotate/sphere/atom/omp         fragment/atom   
+global/atom     group/group     gyration        gyration/chunk  gyration/shape  
+gyration/shape/chunk            hbond/local     heat/flux       hexorder/atom   
+hexorder/atom/omp               hma             improper        improper/local  
+inertia/chunk   ke              ke/atom         ke/atom/omp     ke/rigid        
+metatomic       momentum        msd             msd/chunk       msd/nongauss    
+omega/chunk     orientorder/atom                orientorder/atom/omp            
+pair            pair/local      pe              pe/atom         pressure        
+property/atom   property/chunk  property/grid   property/local  rattlers/atom   
+rdf             rdf/omp         reduce          reduce/chunk    reduce/region   
+rigid/local     slcsa/atom      slice           stress/atom     stress/cartesian                
+stress/cylinder pressure/cylinder               stress/mop      
+stress/mop/profile              stress/spherical                temp            
+temp/chunk      temp/com        temp/deform     temp/partial    temp/profile    
+temp/ramp       temp/region     temp/rotate     temp/sphere     ti              
+torque/chunk    vacf            vacf/chunk      vcm/chunk       
+
+* Region styles:
+
+block           cone            cylinder        ellipsoid       intersect       
+plane           prism           sphere          union           
+
+* Dump styles:
+
+atom            cfg             custom          dcd             atom/mpiio      
+cfg/mpiio       custom/mpiio    xyz/mpiio       extxyz          grid            
+grid/vtk        local           xtc             xyz             yaml            
+
+* Command styles
+
+angle_write     balance         change_box      create_atoms    create_bonds    
+create_box      delete_atoms    delete_bonds    box             kim_init        
+kim_interactions                kim_param       kim_property    kim_query       
+reset_ids       reset_atom_ids  reset_mol_ids   message         server          
+dihedral_write  displace_atoms  info            minimize        read_data       
+read_dump       read_restart    replicate       rerun           run             
+set             velocity        write_coeff     write_data      write_dump      
+write_molecule  write_restart

@@ -18,8 +18,9 @@ for permission before the submit.
   the cluster; locally each window's `tmmc/tmmc_statistics.txt` (and
   snapshots, below) and the stitched result.
 - **Tools:** `raspa_make_input`, `raspa_parse_output` (hyogo; local),
-  `fs_mkdir`, `fs_upload`, `render_job_script`, `submit_job`,
-  `get_job_status`, `fs_tail`, `fs_download`.
+  `launch_plan`, `raspa_bench_records`, `fs_mkdir`, `fs_upload`,
+  `render_job_script`, `submit_job`, `get_job_status`, `fs_tail`,
+  `fs_download`.
 - **Preconditions:** RASPA3 3.0.30; GCMC branches that bound the
   N range; the user's approval.
 - **Done when:** every window's collection matrix covers its whole window,
@@ -59,10 +60,11 @@ raspa_make_input(framework_path="uio66.extxyz", mode="tmmc", out_dir="tmmc/prod/
                  equil_cycles=0)
 ```
 
-One job runs every window folder side by side (one core each) and snapshots
-`tmmc/tmmc_statistics.txt` whenever it changes: RASPA3 cannot zero the
+Each window is its own job (one core; all windows in one job only when the
+user asks for packing). The job snapshots `tmmc/tmmc_statistics.txt`
+whenever it changes: RASPA3 cannot zero the
 collection matrix after initialization, so the analysis subtracts an
-early snapshot. The facility notes have the run script.
+early snapshot. The facility notes have the run script. Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <the highest window's upper N>}, method={"interface": "RASPA3 tmmc"}, cycles={"init": ..., "equil": ..., "prod": ...})` for one window (`runs=<windows>` only for a packed job the user asked for). It gives the threads, the cores (one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. With no TMMC record (`basis.match` "none": one thread per window, no estimate), set the duration from the facility notes' time per step and record the job's windows afterwards with `raspa_bench_records`.
 
 ## 3. Check and stitch
 
@@ -90,12 +92,15 @@ precision.
   `raspa3-3.0.30-other-cpu-prebuilt`); `source
   ~/software/mlip/2026.10/raspa3/raspa3_env.sh`.
 - **Run script:** rookery `notes/gcmc-uio66-water/tmmc/run_windows.sh`
-  runs every `w*/` folder in parallel, one core each, and copies
-  `tmmc/tmmc_statistics.txt` to `tmmc/snap/<unix time>.txt` whenever it
-  changes (the analysis subtracts an early snapshot).
+  runs the window folders it is given (default every `w*/`) one core each,
+  and copies `tmmc/tmmc_statistics.txt` to `tmmc/snap/<unix time>.txt`
+  whenever it changes (the analysis subtracts an early snapshot). One
+  window per job: `bash run_windows.sh <window folder>`, 1 core, about
+  0.5 GB (16 GB for 36 windows). All windows in one job only when the
+  user asks for packing.
 - **Measured (UiO-66 water, 2×2×2 box):** ~2.5 ms per MC step at
   N ≈ 500-1000 (CBMC swap is half the moves; test job 9987057). Production
-  job 10001962: 36 windows of 30 molecules (0-1080) on one 36-core `mpc`
+  job 10001962 (packed, before the one-run-per-job rule): 36 windows of 30 molecules (0-1080) on one 36-core `mpc`
   node, 16 GB, 24 h ≈ 860 core-h, 3.2×10⁷ steps per window (~30 bias
   updates).
 - Analysis: rookery `notes/gcmc-uio66-water/tmmc/analyze_tmmc.py`

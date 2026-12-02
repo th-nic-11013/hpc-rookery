@@ -4,7 +4,8 @@
   "stages": [
     "campaign",
     "records",
-    "structure-making"
+    "structure-making",
+    "water-loading"
   ],
   "values": {
     "FRONT_END_PYTHON": "Python 3.8+ with numpy on the login node, for the text tools"

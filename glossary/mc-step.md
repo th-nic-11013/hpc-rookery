@@ -1,0 +1,1 @@
+**MC step** — one Monte Carlo trial move (translate, rotate, swap, ...); RASPA counts a cycle as max(20, N) steps, so launch_plan times RASPA runs in seconds per MC step, which stays nearly flat as a box fills.

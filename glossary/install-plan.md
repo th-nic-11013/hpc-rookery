@@ -1,0 +1,1 @@
+**Install plan** — what `env_check` writes for missing Python packages (what, where, how big, the exact command), signed with the G95 key so `env_install` runs it unchanged, once, after a human's yes.

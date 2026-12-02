@@ -2,10 +2,12 @@
   "LAMMPS_PARTITION": "mpc",
   "LAMMPS_CORES_PER_NODE": 112,
   "LAMMPS_PARTIAL_NODE": true,
+  "LAMMPS_EXCLUSIVE_FROM_S": 1800,
   "LAMMPS_DEFAULT_LAYOUT": "1x56",
   "LAMMPS_EXE": {
     "lammps-4jul2026-metatomic-mpi-cpu-gcc": "~/software/mlip/2026.10/lammps-cpu/bin/lmp_mpi",
-    "lammps-4jul2026-metatomic-d3-mpi-cpu-gcc": "~/software/mlip/2026.10/lammps-cpu-d3/bin/lmp_mpi"
+    "lammps-4jul2026-metatomic-d3-mpi-cpu-gcc": "~/software/mlip/2026.10/lammps-cpu-d3/bin/lmp_mpi",
+    "lammps-4jul2026-metatomic-d3-mpi-gpu-gcc": "~/software/mlip/2026.10/lammps-cpu-d3/bin/lmp_mpi"
   },
   "LAMMPS_LAUNCH": {
     "pre_launch": "source {env_script}",
@@ -17,5 +19,32 @@
       "OMP_PROC_BIND": "close",
       "PMIX_MCA_psec": "native"
     }
+  },
+  "LAMMPS_GPU": {
+    "partition": "gpu_i",
+    "cores_per_gpu": 28,
+    "build_id": "lammps-4jul2026-metatomic-d3-mpi-gpu-gcc",
+    "launch": {
+      "pre_launch": "source {env_script}",
+      "launcher": "srun --mpi=pmix --ntasks=1 --cpus-per-task={T} --cpu-bind=cores",
+      "environment": {
+        "OMP_NUM_THREADS": "{T}",
+        "MKL_NUM_THREADS": "{T}",
+        "OMP_PLACES": "cores",
+        "OMP_PROC_BIND": "close",
+        "PMIX_MCA_psec": "native"
+      }
+    },
+    "source": "GPU/CPU MLMD benchmark 2026-11-29/30 (notebook 2026-11-30-83f9): one H100 on gpu_i, 1 rank x 28 threads, pair_style metatomic device cuda; the lammps-cpu-d3 binary links the CUDA libtorch, so the GPU build is the same lmp_mpi"
+  },
+  "LAMMPS_BENCH": {
+    "layouts": "1x56 1x28 2x1x56",
+    "processes": 2,
+    "threads": 56,
+    "exclusive": true,
+    "gpu_layouts": "1x28",
+    "limit_s": 3600,
+    "run_timeout_s": 900,
+    "source": "GPU/CPU MLMD benchmark 2026-11-29/30: cpu-layouts job (2 tasks x 56 cores, --exclusive, 3 cases x 3 slots in 39 min) and the stage-2 GPU matrix (4 cases in 11 min)"
   }
 }

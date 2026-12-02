@@ -19,3 +19,10 @@ Copies of runs that happened, for `tests/conformance.py`
   9748357/9748358, run with `-var func pbe -var rc 10.5835442 -var rcn 10.5835442`)
   and A3 `prod.in` (chunked production from a restart). `lammps_make_input`'s
   `dispersion` option (gap G41) must write the same pair and neighbour lines.
+- `gpu_mlmd_bench/logs.tgz`: the 16 timing logs of the GPU/CPU MLMD benchmark on HOKUSAI
+  (2026-11-29/30, `~/agent/work/gpu-mlmd-bench/stage2-logs.tgz`; round-3 UiO-66 MACE export,
+  f32): `cpu-layouts/runs/<1x56|1x28|2x1x56>/<case>[/a|b]/log.lammps` (one exclusive mpc node,
+  run by the hand-written run_layouts.sh) and `stage2/matrix/<case>/log.lammps` (one H100 on
+  gpu_i, matrix.sh). The 13 lammps records of notebook 2026-11-30-83f9 came from them by hand;
+  `lammps_bench_records_reproduces_the_gpu_cpu_benchmark` replays them through bench_mlmd.sh
+  (MLMD benchmark gap 1).

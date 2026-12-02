@@ -1695,3 +1695,1322 @@ records:
   date: '2026-10-07'
   valid: true
   notes: 'build test: 16 of 112 cores per node, 28.3 s wall for 10 MD steps; not a layout benchmark'
+# RASPA3 mc_step records (seconds per MC step), one per finished run of the UiO-66 water campaign
+# (notes/uio66-water/gcmc-uio66-water): raspa_bench_records dry run 2026-11-30 over the runs' timing
+# lines, kept in tests/fixtures/raspa/mc_runs.tgz. The build is in user software_registries only.
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n02s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: &id001
+    label: UiO-66-prim-water
+    atoms: 114
+    elements:
+      Zr: 6
+      O: 32
+      C: 48
+      H: 28
+    cell_volume_A3: 2249.5
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000138868
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 2.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n02-s1): production 27.8 s / 200000 MC steps; cycles 5000+5000+10000, total
+    55.3 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n02s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000139608
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 2.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n02-s2): production 27.9 s / 200000 MC steps; cycles 5000+5000+10000, total
+    55.4 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n02s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000139253
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 2.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n02-s3): production 27.9 s / 200000 MC steps; cycles 5000+5000+10000, total
+    55.3 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n08s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000168215
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 8.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n08-s1): production 33.6 s / 200000 MC steps; cycles 5000+5000+10000, total
+    66.3 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n08s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000168499
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 8.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n08-s2): production 33.7 s / 200000 MC steps; cycles 5000+5000+10000, total
+    66.6 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n08s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000168817
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 8.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n08-s3): production 33.8 s / 200000 MC steps; cycles 5000+5000+10000, total
+    66.3 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n15s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.0001861
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 15.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n15-s1): production 37.2 s / 200000 MC steps; cycles 5000+5000+10000, total
+    73.3 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n15s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000183685
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 15.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n15-s2): production 36.7 s / 200000 MC steps; cycles 5000+5000+10000, total
+    72.3 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n15s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000183123
+  extra:
+    mc_steps: 200000
+    cycles: 20000
+    molecules: 15.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n15-s3): production 36.6 s / 200000 MC steps; cycles 5000+5000+10000, total
+    72.2 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n23s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000204111
+  extra:
+    mc_steps: 230000
+    cycles: 20000
+    molecules: 23.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n23-s1): production 46.9 s / 230000 MC steps; cycles 5000+5000+10000, total
+    90.5 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n23s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000207357
+  extra:
+    mc_steps: 230000
+    cycles: 20000
+    molecules: 23.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n23-s2): production 47.7 s / 230000 MC steps; cycles 5000+5000+10000, total
+    91.7 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n23s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000205922
+  extra:
+    mc_steps: 230000
+    cycles: 20000
+    molecules: 23.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n23-s3): production 47.4 s / 230000 MC steps; cycles 5000+5000+10000, total
+    90.9 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n30s1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000205426
+  extra:
+    mc_steps: 300000
+    cycles: 20000
+    molecules: 30.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n30-s1): production 61.6 s / 300000 MC steps; cycles 5000+5000+10000, total
+    115.8 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n30s2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.000207256
+  extra:
+    mc_steps: 300000
+    cycles: 20000
+    molecules: 30.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n30-s2): production 62.2 s / 300000 MC steps; cycles 5000+5000+10000, total
+    116.5 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-29-uio66primwater-mcstep-nvt-1x1-n30s3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id001
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 nvt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 1
+  metric:
+    name: s_per_step
+    value: 0.00020741
+  extra:
+    mc_steps: 300000
+    cycles: 20000
+    molecules: 30.0
+    concurrent_runs: 15
+  job_id: null
+  date: '2026-11-29'
+  valid: true
+  notes: 'raspa_bench_records (n30-s3): production 62.2 s / 300000 MC steps; cycles 5000+5000+10000, total
+    117.1 s; 15 runs side by side'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p005
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: &id002
+    label: UiO-66-conv-2x2x2-water
+    atoms: 3648
+    elements:
+      Zr: 192
+      O: 1024
+      C: 1536
+      H: 896
+    cell_volume_A3: 71984.8
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001046755
+  extra:
+    mc_steps: 2000000
+    cycles: 140000
+    molecules: 0.046
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.05): production 2093.5 s / 2000000 MC steps; cycles 20000+20000+100000,
+    total 2846.1 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p010
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001064908
+  extra:
+    mc_steps: 2000000
+    cycles: 140000
+    molecules: 0.092
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.10): production 2129.8 s / 2000000 MC steps; cycles 20000+20000+100000,
+    total 2870.8 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p020
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001078803
+  extra:
+    mc_steps: 2000000
+    cycles: 140000
+    molecules: 0.197
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.20): production 2157.6 s / 2000000 MC steps; cycles 20000+20000+100000,
+    total 2926.9 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p030
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001106458
+  extra:
+    mc_steps: 2000000
+    cycles: 140000
+    molecules: 0.789
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.30): production 2212.9 s / 2000000 MC steps; cycles 20000+20000+100000,
+    total 2994.9 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p040
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001147939
+  extra:
+    mc_steps: 2000000
+    cycles: 140000
+    molecules: 3.932
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.40): production 2295.9 s / 2000000 MC steps; cycles 20000+20000+100000,
+    total 3096.0 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p050
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001116139
+  extra:
+    mc_steps: 2000000
+    cycles: 140000
+    molecules: 0.642
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.50): production 2232.3 s / 2000000 MC steps; cycles 20000+20000+100000,
+    total 3025.6 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p060
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001169968
+  extra:
+    mc_steps: 2000053
+    cycles: 140000
+    molecules: 11.928
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.60): production 2340.0 s / 2000053 MC steps; cycles 20000+20000+100000,
+    total 3147.0 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p070
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001168203
+  extra:
+    mc_steps: 2000000
+    cycles: 140000
+    molecules: 7.808
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.70): production 2336.4 s / 2000000 MC steps; cycles 20000+20000+100000,
+    total 3161.2 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p080
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001202742
+  extra:
+    mc_steps: 2004147
+    cycles: 140000
+    molecules: 13.85
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.80): production 2410.5 s / 2004147 MC steps; cycles 20000+20000+100000,
+    total 3287.5 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p090
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001196373
+  extra:
+    mc_steps: 2632244
+    cycles: 140000
+    molecules: 24.963
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.90): production 3149.1 s / 2632244 MC steps; cycles 20000+20000+100000,
+    total 4014.3 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-ads-1x4-p100
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001398901
+  extra:
+    mc_steps: 2545934
+    cycles: 140000
+    molecules: 23.647
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p1.00): production 3561.5 s / 2545934 MC steps; cycles 20000+20000+100000,
+    total 4443.3 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-17-uio66conv2x2x2water-mcstep-gcmc-test-1x4-p050
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001192341
+  extra:
+    mc_steps: 20000
+    cycles: 1600
+    molecules: 0.362
+  job_id: null
+  date: '2026-11-17'
+  valid: true
+  notes: 'raspa_bench_records (p0.50): production 23.8 s / 20000 MC steps; cycles 300+300+1000, total
+    38.0 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-desc2-1x4-p030
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001364173
+  extra:
+    mc_steps: 25980193
+    cycles: 32000
+    molecules: 961.225
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p0.30): production 35441.5 s / 25980193 MC steps; cycles 0+5000+27000,
+    total 42052.3 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-desc2-1x4-p040
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001335015
+  extra:
+    mc_steps: 17592109
+    cycles: 23000
+    molecules: 976.339
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p0.40): production 23485.7 s / 17592109 MC steps; cycles 0+5000+18000,
+    total 30140.2 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-desc2-1x4-p050
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001332722
+  extra:
+    mc_steps: 20609195
+    cycles: 26000
+    molecules: 980.39
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p0.50): production 27466.3 s / 20609195 MC steps; cycles 0+5000+21000,
+    total 34155.0 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-desc2-1x4-p060
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001558572
+  extra:
+    mc_steps: 23932297
+    cycles: 29000
+    molecules: 996.158
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p0.60): production 37300.2 s / 23932297 MC steps; cycles 0+5000+24000,
+    total 44017.7 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-desc2-1x4-p070
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.00162231
+  extra:
+    mc_steps: 20959989
+    cycles: 26000
+    molecules: 997.042
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p0.70): production 34003.6 s / 20959989 MC steps; cycles 0+5000+21000,
+    total 40707.7 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-desc2-1x4-p080
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001407442
+  extra:
+    mc_steps: 17931847
+    cycles: 23000
+    molecules: 995.202
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p0.80): production 25238.0 s / 17931847 MC steps; cycles 0+5000+18000,
+    total 32028.9 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-desc2-1x4-p090
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001336717
+  extra:
+    mc_steps: 20827143
+    cycles: 26000
+    molecules: 990.769
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p0.90): production 27840.0 s / 20827143 MC steps; cycles 0+5000+21000,
+    total 34657.7 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-desc2-1x4-p100
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001384247
+  extra:
+    mc_steps: 24041005
+    cycles: 29000
+    molecules: 1000.705
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p1.00): production 33278.7 s / 24041005 MC steps; cycles 0+5000+24000,
+    total 40112.0 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-23-uio66conv2x2x2water-mcstep-gcmc-des2-1x4-p005
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001471882
+  extra:
+    mc_steps: 44883457
+    cycles: 55000
+    molecules: 896.886
+  job_id: null
+  date: '2026-11-23'
+  valid: true
+  notes: 'raspa_bench_records (p0.05): production 66063.1 s / 44883457 MC steps; cycles 0+5000+50000,
+    total 72545.4 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-23-uio66conv2x2x2water-mcstep-gcmc-des2-1x4-p010
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001339975
+  extra:
+    mc_steps: 47509380
+    cycles: 55000
+    molecules: 949.188
+  job_id: null
+  date: '2026-11-23'
+  valid: true
+  notes: 'raspa_bench_records (p0.10): production 63661.4 s / 47509380 MC steps; cycles 0+5000+50000,
+    total 70215.3 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-23-uio66conv2x2x2water-mcstep-gcmc-des2-1x4-p020
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001359506
+  extra:
+    mc_steps: 47891285
+    cycles: 55000
+    molecules: 956.832
+  job_id: null
+  date: '2026-11-23'
+  valid: true
+  notes: 'raspa_bench_records (p0.20): production 65108.5 s / 47891285 MC steps; cycles 0+5000+50000,
+    total 71609.5 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-seedc2-1x4-p1000
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001306196
+  extra:
+    mc_steps: 43520002
+    cycles: 45000
+    molecules: 1087.0
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p10.00): production 56845.6 s / 43520002 MC steps; cycles 0+5000+40000,
+    total 64213.5 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-20-uio66conv2x2x2water-mcstep-gcmc-seedc2-1x4-p500
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id002
+  method:
+    model: TIP4P/2005 + UFF LJ (Lorentz-Berthelot), REPEAT charges, LJ shifted at 12 A, Ewald
+    interface: RASPA3 gcmc
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.001609192
+  extra:
+    mc_steps: 42950950
+    cycles: 45000
+    molecules: 1072.717
+  job_id: null
+  date: '2026-11-20'
+  valid: true
+  notes: 'raspa_bench_records (p5.00): production 69116.3 s / 42950950 MC steps; cycles 0+5000+40000,
+    total 76354.1 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-25-water640box-mcstep-npt-psat-1x4-seed1
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: &id003
+    label: water-640-box
+    atoms: 0
+    elements: {}
+    periodic: xyz
+    kpoints: none
+  method:
+    model: TIP4P/2005, LJ shifted at 12 A, Ewald; CFCMC Widom
+    interface: RASPA3 npt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.000722637
+  extra:
+    mc_steps: 15384000
+    cycles: 33000
+    molecules: 640.0
+  job_id: null
+  date: '2026-11-25'
+  valid: true
+  notes: 'raspa_bench_records (seed1): production 11117.0 s / 15384000 MC steps; cycles 3000+6000+24000,
+    total 15094.8 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-25-water640box-mcstep-npt-psat-1x4-seed2
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id003
+  method:
+    model: TIP4P/2005, LJ shifted at 12 A, Ewald; CFCMC Widom
+    interface: RASPA3 npt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.000718398
+  extra:
+    mc_steps: 15384000
+    cycles: 33000
+    molecules: 640.0
+  job_id: null
+  date: '2026-11-25'
+  valid: true
+  notes: 'raspa_bench_records (seed2): production 11051.8 s / 15384000 MC steps; cycles 3000+6000+24000,
+    total 15030.9 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-25-water640box-mcstep-npt-psat-1x4-seed3
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id003
+  method:
+    model: TIP4P/2005, LJ shifted at 12 A, Ewald; CFCMC Widom
+    interface: RASPA3 npt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.000716886
+  extra:
+    mc_steps: 15384000
+    cycles: 33000
+    molecules: 640.0
+  job_id: null
+  date: '2026-11-25'
+  valid: true
+  notes: 'raspa_bench_records (seed3): production 11028.6 s / 15384000 MC steps; cycles 3000+6000+24000,
+    total 14992.8 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)
+- id: hokusai-raspa-2026-11-25-water640box-mcstep-npt-psat-1x4-seed4
+  facility: hokusai
+  partition: mpc
+  node_type: MPC (bwmpc), 112 cores
+  code: raspa
+  version: 3.0.30
+  build_id: raspa3-3.0.30-other-cpu-rpm
+  system: *id003
+  method:
+    model: TIP4P/2005, LJ shifted at 12 A, Ewald; CFCMC Widom
+    interface: RASPA3 npt
+  run_type: mc_step
+  nodes: 1
+  ranks_per_node: 1
+  threads_per_rank: 4
+  metric:
+    name: s_per_step
+    value: 0.000716288
+  extra:
+    mc_steps: 15384000
+    cycles: 33000
+    molecules: 640.0
+  job_id: null
+  date: '2026-11-25'
+  valid: true
+  notes: 'raspa_bench_records (seed4): production 11019.4 s / 15384000 MC steps; cycles 3000+6000+24000,
+    total 15003.0 s'
+  build_external: true
+  build_desc: RASPA3 3.0.30 prebuilt el8 skylake-avx512 RPM, MKL shim (user software_registry raspa3-3.0.30-other-cpu-rpm)

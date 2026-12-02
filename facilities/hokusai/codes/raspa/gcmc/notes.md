@@ -13,4 +13,8 @@
   5k+15k+60k cycles do not fit 24 h (jobs 9825681-9825688 needed
   continuations 9854003-9854012). Worst case for 13 points at 24 h × 4 cores
   ≈ 830 core-h.
+- **launch_plan** sizes a point from 44 recorded runs (label
+  `UiO-66-conv-2x2x2-water`, `RASPA3 gcmc`, 1x4): 1.05-1.40 ms per MC step
+  nearly empty, 1.31-1.62 ms filled (~1,000 molecules); the spread is node
+  sharing. Placement boxes: `UiO-66-prim-water` (`RASPA3 nvt`, 1x1).
 - Campaign folders: `~/agent/work/gcmc-uio66-water/raspa/{ads,des,des2,ext,seed}/`.

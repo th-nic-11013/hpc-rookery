@@ -55,8 +55,10 @@
   9965821, 9970021-23) vs the H100's 47.1 at batch 2. Batch 16 with 28
   threads: 167 s/epoch (job 9976295, same errors), so at large batches 56
   threads win. Peak memory: 12.3 GiB for the batch-1 test, 35.8 GB at
-  batch 16 (28 threads). The whole node is billed while you hold it alone; two runs
-  per node (one `srun --exact` step each) each kept full speed. With the
+  batch 16 (28 threads). The whole node (112 cores) is billed while you hold it alone, and
+  each member or run is its own job, so N runs cost N nodes. Measured, not
+  a recommendation: two runs per node (one `srun --exact` step each) each
+  kept full speed; pack them only when the user asks. With the
   GPU queue's waits (hours), `mpc` can be the faster route for short runs.
 - **E0s:** with CP2K labels (GTH pseudopotentials), the models' own
   VASP/PAW E0s and `"average"` both leave the energy about 5.6 eV/atom off

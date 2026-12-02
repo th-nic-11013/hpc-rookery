@@ -54,21 +54,31 @@ def launch_plan_plans_partial_node_and_gpu_packs():
         server.records_append("hokusai", "benchmarks", bench(1, 56, 0.2688, "f32"))
 
         fast = server.launch_plan("hokusai", "lammps", "md_step", uio, method={"precision": "f64"},
-                                  optimize="time", steps=20000)
+                                  optimize="time", steps=2000)
         assert fast["basis"]["match"] == "exact", fast["basis"]
         assert fast["layout"] == {"nodes": 1, "ranks_per_node": 1, "threads_per_rank": 56}, fast["layout"]
         est = fast["estimate"]
         # cost is counted on the 56 cores used, not the node's 112
         assert est["value"] == 0.449 and est["core_hours_per_unit"] == round(0.449 * 56 / 3600, 4), est
-        assert est["total_core_hours"] == round(0.449 * 20000 * 56 / 3600, 2), est
+        assert est["total_core_hours"] == round(0.449 * 2000 * 56 / 3600, 2), est
         assert any("uses 56 of 112 cores" in w for w in fast["warnings"]), fast["warnings"]
         js = fast["job_spec"]
         assert js["launcher"] == "srun --mpi=pmix --ntasks=1 --cpus-per-task=56 --cpu-bind=cores", js
         assert js["environment"]["OMP_NUM_THREADS"] == "56" and js["environment"]["PMIX_MCA_psec"] == "native"
         assert js["resources"] == {"node_count": 1, "processes_per_node": 1, "cpu_cores_per_process": 56}
+        # a long leg (20000 steps, 2.5 h >= LAMMPS_EXCLUSIVE_FROM_S) asks for the node alone, billed for all
+        # 112 cores, at the fastest layout even with optimize="cost" (kairo live-mlmd-1: the user's rule)
+        long = server.launch_plan("hokusai", "lammps", "md_step", uio, method={"precision": "f64"}, steps=20000)
+        assert long["layout"]["threads_per_rank"] == 56, long["layout"]
+        assert long["job_spec"]["resources"]["exclusive_node_use"] is True, long["job_spec"]
+        assert long["estimate"]["total_core_hours"] == round(0.449 * 20000 * 112 / 3600, 2), long["estimate"]
+        assert any("asks for the mpc node alone" in w for w in long["warnings"]), long["warnings"]
+        assert not any("uses 56 of 112 cores" in w for w in long["warnings"]), long["warnings"]
         # optimize="cost" picks the fewest core-seconds per step: 14 threads (13.7) beat 56 (25.1)
         cheap = server.launch_plan("hokusai", "lammps", "md_step", uio, method={"precision": "f64"})
         assert cheap["layout"]["threads_per_rank"] == 14 and "cheapest layout" in cheap["basis"]["why"], cheap
+        assert "exclusive_node_use" not in cheap["job_spec"]["resources"], cheap["job_spec"]
+        assert any("pass steps to plan it" in w for w in cheap["warnings"]), cheap["warnings"]
         f32 = server.launch_plan("hokusai", "lammps", "md_step", uio, method={"precision": "f32"})
         assert f32["estimate"]["value"] == 0.2688 and f32["layout"]["threads_per_rank"] == 56, f32
 

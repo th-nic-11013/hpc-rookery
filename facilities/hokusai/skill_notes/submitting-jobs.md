@@ -11,6 +11,28 @@ than letting sbatch reject it. Call `get_projects(facility="{{SLUG}}")` to
 see which accounts you may charge, and `{{SLUG}}-configuring` to set a
 default.
 
+## One run, one job
+
+Launch every independent run as **its own job**: one MD leg, one Monte
+Carlo point (a GCMC point, a TMMC window, a placement run), one fine-tune
+member, one evaluation (one model on one frame set). This is the user's
+rule on HBW2 (the wet-compression runs and the GCMC points of 2026-12 went
+out one job each).
+
+- Don't pack several runs into one job (`&` then `wait`, several
+  `srun --exact` steps, `launch_plan(..., runs=<more than 1>)`) unless the
+  user asks for it in so many words. Packing timings in the skill notes
+  (e.g. two MACE copies per node, two MLMD copies per node) are measured
+  records, not recommendations.
+- A long CPU MLMD leg asks for its node alone (`exclusive_node_use`), and
+  so does MACE on CPU: **each separate job is billed for all 112 cores**,
+  so N such runs cost N nodes. Put that in the cost you show the user.
+- The one exception, the user's choice: the many-frame campaign tools
+  (`{{SLUG}}-campaign`'s fleet, one lane per node, and `cp2k_pack_jobs` for
+  CP2K label batches) keep many frames per job, because one job per frame
+  would put hundreds of jobs in the queue. Anything else with several runs
+  is one job per run.
+
 ## Choosing a partition
 
 | partition | nodes | max nodes/job | max wall | default mem/core | use for |

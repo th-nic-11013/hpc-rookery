@@ -17,8 +17,9 @@ permission before any submit.
   cluster, one folder per point; locally the downloaded `output/` and the
   isotherm table.
 - **Tools:** `raspa_make_input`, `raspa_parse_output` (hyogo; local),
-  `fs_mkdir`, `fs_upload`, `render_job_script`, `submit_job`,
-  `get_job_status`, `fs_tail`, `fs_download`.
+  `launch_plan`, `raspa_bench_records`, `fs_mkdir`, `fs_upload`,
+  `render_job_script`, `submit_job`, `get_job_status`, `fs_tail`,
+  `fs_download`.
 - **Preconditions:** RASPA3 3.0.30 in `software_registry`; the
   user's approval.
 - **Done when:** every point is reported with absolute loading ± error,
@@ -64,8 +65,8 @@ raspa_make_input(framework_path="uio66.extxyz", mode="gcmc", out_dir="des/p0.30"
                  cycles=60000, init_cycles=5000, equil_cycles=15000)
 ```
 
-One job per point or one job running several folders side by side (facility
-notes). `render_job_script` (show it), ask, `submit_job`.
+One job per point (several folders side by side in one job only when the
+user asks for packing). Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <the most the point will hold: the expected loading from empty; the filled count for desorption>}, method={"interface": "RASPA3 gcmc"}, cycles={"init": ..., "equil": ..., "prod": ...})` (add `runs=<points>` with the largest loading only for a packed job the user asked for). It gives the threads, the cores (one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. A plan capped at the time limit says how many cycles fit (`estimate.cycles_per_job`): shorten production to fit and continue (below). No record of the box (`basis.match` "none"): time a short run first. `render_job_script` (show it), ask, `submit_job`. After a finished run, `raspa_bench_records` (dry run first) records its timing for the next plan.
 
 **Hit the time limit?** The run keeps writing `output/restart_*.json`
 (every 5000 cycles, manual). Continue with a new folder whose
@@ -113,4 +114,8 @@ cycles, finished, drift) and plot it if asked.
   5k+15k+60k cycles do not fit 24 h (jobs 9825681-9825688 needed
   continuations 9854003-9854012). Worst case for 13 points at 24 h × 4 cores
   ≈ 830 core-h.
+- **launch_plan** sizes a point from 44 recorded runs (label
+  `UiO-66-conv-2x2x2-water`, `RASPA3 gcmc`, 1x4): 1.05-1.40 ms per MC step
+  nearly empty, 1.31-1.62 ms filled (~1,000 molecules); the spread is node
+  sharing. Placement boxes: `UiO-66-prim-water` (`RASPA3 nvt`, 1x1).
 - Campaign folders: `~/agent/work/gcmc-uio66-water/raspa/{ads,des,des2,ext,seed}/`.
