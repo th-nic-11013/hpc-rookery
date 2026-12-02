@@ -61,7 +61,7 @@ from hpc_agent_core import config
 from hpc_codes import packs, records
 
 RUN_TYPES = ("aimd_step", "md_step", "single_point", "geo_opt", "cell_opt", "train", "benchmark",
-             "mc_step")
+             "mc_step", "eval")
 SIMILAR_ATOMS = 0.30      # a "similar" system has atoms within +-30 %
 MIN_EFFICIENCY = 0.7      # optimize="time" won't buy speed below this
 MEM_HEADROOM = 0.9        # a rank may use this share of its slice of node memory
@@ -626,12 +626,69 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
          cycles: int | dict | None = None, runs: int | None = None, compare: bool = True) -> dict:
     """See launch_plan. `compare` (internal): for a CPU pack with a measured
     <CODE>_GPU, also plan the other device and add `device_choice`."""
+    if run_type == "eval" and not packs.pack_values(facility, code).get(f"{code.upper().replace('-', '_')}"
+                                                                       "_GPUS_PER_NODE"):
+        raise ValueError(f'run_type="eval" scores an MLIP model on labelled frames (a GPU pack such as mace, '
+                         f"on GPU or device=\"cpu\"); {facility}'s {code} pack is not one")
     result = _plan(facility, code, run_type, system, method, build_id, nodes, optimize, steps,
                    hfx_memory_mb, gpus, device, layout, cycles, runs)
+    if run_type == "eval":
+        _eval_estimate(result, facility, code, system, steps)
     if compare and result.get("_gpu_capable"):
         _add_device_choice(result, facility, code, run_type, system, method, steps, optimize)
     result.pop("_gpu_capable", None)
     return result
+
+
+def _eval_estimate(result: dict, facility: str, code: str, system: dict, steps: int | None) -> None:
+    """run_type "eval" (kairo F10-6): one job scores MLIP models on labelled frames (the pack's predict.py);
+    `steps` is its energy+forces calls, frames x models. Timed from the MLIP single_point records on the
+    plan's device, partition and threads per process: wall_s per call, and extra.first_step_s the job's
+    start-up and model loads. Total = first_step_s + steps x wall_s; the same system label, else the nearest
+    atom count with wall_s scaled by atoms (rough). The job spec (and its signature) is the plan's own."""
+    lay, spec = result["layout"], result["job_spec"]
+    res, attrs = spec.get("resources") or {}, spec.get("attributes") or {}
+    device = "gpu" if lay.get("gpus") else "cpu"
+    partition, threads = attrs.get("queue_name"), lay["threads_per_rank"]
+    replaced = records.superseded(facility, "benchmarks")
+    rows = [r for r in records.query(facility, "benchmarks", {"code": code})
+            if r.get("valid") and r["id"] not in replaced and r["run_type"] == "single_point"
+            and r["method"].get("model") and (r["method"].get("device") or "cpu") == device
+            and r["partition"] == partition and r["nodes"] == 1 and r["threads_per_rank"] == threads
+            and (r.get("gpus") or 0) == (lay.get("gpus") or 0)]
+    billed = res.get("processes_per_node", 1) * res.get("cpu_cores_per_process", threads)
+    if res.get("exclusive_node_use"):
+        cpu = packs.pack_values(facility, code).get(f"{code.upper().replace('-', '_')}_CPU") or {}
+        billed = int(cpu.get("cores_per_node") or billed)
+    where = f"{device} in {partition} at {threads} threads"
+    layout_why = str(result["basis"].get("why") or "").split("; no timing")[0]
+    result["warnings"] = [w for w in result["warnings"] if not w.startswith("no eval timing")]
+    if not rows:
+        result["warnings"].insert(0, f"no MLIP single_point timing is recorded {where}: set the walltime "
+                                     f"yourself (billed as {billed} cores per hour), and record this eval's "
+                                     "timing afterwards (records_append)")
+        return
+    label, atoms = system.get("label"), system["atoms"]
+    same = [r for r in rows if label and r["system"]["label"] == label]
+    r = max(same, key=lambda x: str(x["date"])) if same else \
+        min(rows, key=lambda x: (abs(x["system"]["atoms"] - atoms), str(x["date"])))
+    per = r["metric"]["value"] * (1.0 if same else atoms / r["system"]["atoms"])
+    start = float((r.get("extra") or {}).get("first_step_s") or 0.0)
+    total = start + steps * per if steps else None
+    result["basis"] = {"match": "exact" if same else "similar", "run_type": "single_point",
+                       "system": r["system"]["label"], "atoms": r["system"]["atoms"], "record_ids": [r["id"]],
+                       "options": [], "why": (f"{layout_why}; eval timed by {r['id']} ({where}, billed "
+                                              f"{billed} cores): {per:.3g} s per energy+forces "
+                                              f"call, {start:.3g} s start-up and model loads"
+                                              + ("" if same else f"; wall_s scaled by atoms {atoms}/"
+                                                                 f"{r['system']['atoms']}"))}
+    result["estimate"] = {"metric": "wall_s", "value": round(per, 4), "rough": not same,
+                          "core_hours_per_unit": round(per * billed / 3600, 4),
+                          "total_wall_s": round(total, 1) if total is not None else None,
+                          "total_core_hours": round(total * billed / 3600, 2) if total is not None else None,
+                          "suggested_duration": _duration(total) if total is not None else None}
+    if not steps:
+        result["warnings"].insert(0, "eval: pass steps (frames x models) for the job's length")
 
 
 def _add_device_choice(result, facility, code, run_type, system, method, steps, optimize) -> None:
