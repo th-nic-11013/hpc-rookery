@@ -10,10 +10,10 @@
     "RASPA_ENV_SCRIPT": "script to source before raspa3 (sets RASPA_DIR and the library path)",
     "RASPA_VERSION": "the RASPA3 version installed (the manual and the tools were checked against it)",
     "RASPA_WORK_DIR": "where RASPA3 run folders go on the cluster",
-    "RASPA_CORES_PER_NODE": "cores per node of that partition (the most cores runs side by side may take in one job)",
+    "RASPA_CORES_PER_NODE": "cores per node of that partition (the most cores a packed job of runs side by side may take, when the user asks for one)",
     "RASPA_PARTIAL_NODE": "true: a job may use fewer cores than the node has (an MC run takes 1-4 threads; launch_plan counts cost on the cores used)",
     "RASPA_DEFAULT_LAYOUT": "1 x T threads launch_plan returns when no mc_step timing of the system is recorded, e.g. 1x1",
     "RASPA_MAX_WALL_S": "the partition's time limit in seconds: a planned walltime past it is capped there, with the cycles that fit in one job",
-    "RASPA_LAUNCH": "launch_plan's job-spec templates: {pre_launch, environment}, with {T} threads per run, {RUNS} runs side by side, {env_script} and other values; no launcher: raspa3 runs in each point's folder (several folders as background shell jobs, then wait)"
+    "RASPA_LAUNCH": "launch_plan's job-spec templates: {pre_launch, environment}, with {T} threads per run, {RUNS} runs side by side (1 unless the user asked for a packed job), {env_script} and other values; no launcher: raspa3 runs in each point's folder (a packed job: several folders as background shell jobs, then wait)"
   }
 }

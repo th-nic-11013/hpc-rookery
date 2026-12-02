@@ -70,9 +70,9 @@ raspa_make_input(framework_path="prim.extxyz", mode="nvt", out_dir="place/N15-s1
 
 Read its `warnings` and `types` (every atom typed, net charge ~0). Upload
 each folder as it is (`fs_mkdir`, `fs_upload` of its files), then one job
-runs the folders side by side, one core each (`OMP_NUM_THREADS=1`;
-`raspa3` in each folder, after `source {{RASPA_ENV_SCRIPT}}`): the facility
-notes have the script. Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <the largest N of the batch>}, method={"interface": "RASPA3 nvt"}, cycles={"init": ..., "equil": ..., "prod": ...}, runs=<folders>)`. It gives the threads, the cores (runs x threads, one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. `render_job_script` (show it), ask, `submit_job`.
+per folder, one core (`OMP_NUM_THREADS=1`; `raspa3` in the folder, after
+`source {{RASPA_ENV_SCRIPT}}`). Several folders side by side in one job
+only when the user asks for packing: the facility notes have that script. Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <its N>}, method={"interface": "RASPA3 nvt"}, cycles={"init": ..., "equil": ..., "prod": ...})` (a packed job the user asked for: the largest N of the batch and `runs=<folders>`). It gives the threads, the cores (one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. `render_job_script` (show it), ask, `submit_job`.
 
 ## 3. Read and check
 

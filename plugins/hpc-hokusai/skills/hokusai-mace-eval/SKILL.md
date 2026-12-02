@@ -42,16 +42,20 @@ and leaves D3 in the force and stress errors (upper bounds).
 frame and writes `<name>.predictions.json` (energy, forces, stress, the
 model's E0s, keyed by `source_sha256` and the atoms in file order). It
 adds and subtracts nothing. `--dispersion` states what the models'
-energies contain: `none` or `included`; there is no default.
+energies contain: `none` or `included`; there is no default. Score
+one model per job (job `eval-<name>-<model>`, all in one folder: each
+writes its own predictions file) unless the facility notes say
+otherwise or the user asks for several `--model`s in one job; the
+compare reads every `<model>.predictions.json` together afterwards.
 
 ```text
 fs_mkdir("~/agent/work/mace-finetune/eval-<name>")
 fs_upload(local_path="labels.extxyz", remote_path="~/agent/work/mace-finetune/eval-<name>/labels.extxyz")
 fs_upload(local_path="<this skill>/scripts/predict.py", remote_path="~/agent/work/mace-finetune/eval-<name>/predict.py")
-spec = {"name": "eval-<name>", "directory": "~/agent/work/mace-finetune/eval-<name>",
+spec = {"name": "eval-<name>-<model>", "directory": "~/agent/work/mace-finetune/eval-<name>",
         "pre_launch": "source <the mace build's env_script>",
         "executable": "python predict.py labels.extxyz --out-dir . --dispersion none "
-                      "--model <name>=<model path> [--model ...]",
+                      "--model <model>=<model path>",   # one per job
         ... CPU or GPU resources: the facility notes below ...}
 render_job_script(facility="hokusai", spec=spec)     # show it, ask
 submit_job(facility="hokusai", spec=spec)
@@ -101,12 +105,16 @@ only a small summary; the facility notes say how, where it has been done.
 - **Where to run:** CPU, partition `mpc`, 1 node, 1 process with 28 cores
   (`OMP_NUM_THREADS=28`). The `gpu` queue often waits many hours (see the
   mace-finetune notes); use it only for thousands of frames.
+- **One model per job** (each committee member, each fine-tune, the
+  foundation): one `--model` per `predict.py` call and per job; several in
+  one job only when the user asks for packing.
 - **Measured CPU times** (28 threads, float64, 456-atom frames, job
   9900725): a float32-trained round-2 fine-tune run in float64 takes
   ~0.5 s/frame (24 frames 13 s, 7 frames 4–5 s); the MACE-MATPES-r2SCAN-0
   foundation ~8 s/frame (35 frames 278 s). Four fine-tunes on 66 frames
-  plus the foundation on 35 took 4:49 min including the compare. Request
-  1 h and 48 GB; the foundation dominates, so scale by its frame count.
+  plus the foundation on 35 took 4:49 min in one packed job, including the
+  compare. Request 1 h and 48 GB per job; the foundation is the slow one,
+  so scale its job by its frame count.
 - **Job spec:** nest the resources (flat keys such as `nodes`,
   `cpus_per_task` or `memory` are refused, with where each goes; they used to
   be dropped without a word). Without `memory`, Slurm on `mpc` gives 1 GB and float64

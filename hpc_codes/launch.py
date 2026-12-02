@@ -39,8 +39,9 @@ bench_job.sh reads from the environment. layout="RxT" (with nodes) picks
 one of the matched system's valid recorded layouts instead of the best one.
 
 run_type "mc_step" plans a Monte Carlo point (RASPA3: GCMC, a TMMC window, a
-fixed-N placement) or a batch of points run side by side in one job (`runs`):
-one process of T threads per point on one node, no launcher. The timing is
+fixed-N placement): one process of T threads on one node, no launcher. One
+point is one job; `runs` > 1 packs points side by side in one job, only
+when the user asks for packing (the default and the advice is one per job). The timing is
 seconds per MC step (flat for one box and move set, unlike seconds per cycle),
 from the record of the same label and method (force field, "RASPA3 <mode>")
 whose production molecules are nearest system["molecules"]; the walltime is
@@ -418,7 +419,8 @@ def _cpu_plan(facility, code, prefix, vals, run_type, build_id, nodes, gpus) -> 
                 "of the run gives s/epoch)"]
     if exclusive:
         warnings.append(f"the node is yours alone, so the job is billed for all {per_node} cores; "
-                        "other runs can share it only inside this job (one srun --exact step each)")
+                        "one run per job: N separate runs cost N whole nodes (packing runs into "
+                        "one job only if the user asks)")
     else:
         warnings.append(f"uses {threads} of {per_node} cores; other jobs on the node can slow it")
     return {"build": {k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
@@ -454,14 +456,15 @@ def _mc_cycles(cycles) -> dict | None:
 
 def _mc_plan(facility, code, prefix, vals, launch, system, method, build_id, nodes, optimize,
              steps, cycles, runs, gpus, device, layout) -> dict:
-    """A Monte Carlo point (or `runs` points side by side): one process of T threads per
-    point, on one node, timed in seconds per MC step from the nearest recorded loading."""
+    """A Monte Carlo point: one process of T threads, on one node, timed in seconds per MC
+    step from the nearest recorded loading. `runs` > 1 (points side by side in one job)
+    only when the user asked for packing; the default is one point per job."""
     if gpus or device or layout is not None:
         raise ValueError(f'run_type="mc_step" takes no gpus, device or layout: the threads come from '
                          f"{facility}'s {code} records (or {prefix}_DEFAULT_LAYOUT)")
     if nodes not in (None, 1):
         raise ValueError(f"an MC run is one process on one node; nodes={nodes} is not possible "
-                         "(several points: runs=<points side by side>)")
+                         "(several points: one job each)")
     n_mol = system.get("molecules")
     if isinstance(n_mol, bool) or not isinstance(n_mol, (int, float)) or n_mol < 0:
         raise ValueError('run_type="mc_step" needs system["molecules"]: the most molecules the run will '
@@ -574,8 +577,9 @@ def _mc_plan(facility, code, prefix, vals, launch, system, method, build_id, nod
         raise ValueError(f"{runs} runs x {T} threads = {runs * T} cores, more than one {partition} node "
                          f"has ({cores}): at most {cores // T} runs per job; split the batch")
     if runs > 1:
-        warnings.append(f"{runs} runs side by side: give the largest molecules of the batch; the "
-                        "executable runs raspa3 in each folder in the background, then waits")
+        warnings.append(f"{runs} runs side by side in one job: only if the user asked for packing "
+                        "(the default is one point per job); give the largest molecules of the batch; "
+                        "the executable runs raspa3 in each folder in the background, then waits")
     subs = {k: v for k, v in vals.items() if not isinstance(v, (dict, list))}
     subs.update(R=1, T=T, N=1, RUNS=runs, env_script=build["env_script"])
     job_spec = {**_fill(launch, subs),
@@ -915,7 +919,8 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
                 warnings.append(
                     f"a long MLMD leg ({_hms(int(total))}, at least {_hms(int(float(long_from)))}) asks for the {partition} node alone (exclusive_node_use) "
                     f"and is billed for all {cores} cores: an MLMD leg sharing a node ran at about half speed "
-                    "(cycle D1, 2026-11-29). It may wait longer for an idle node")
+                    "(cycle D1, 2026-11-29). It may wait longer for an idle node. One leg per job: "
+                    "each separate leg is billed for its whole node")
             unit_ch = v * n * used / 3600
             if partial and used < cores:
                 warnings.append(f"layout {R}x{T} uses {used} of {cores} cores per node: the job is "

@@ -60,10 +60,11 @@ raspa_make_input(framework_path="uio66.extxyz", mode="tmmc", out_dir="tmmc/prod/
                  equil_cycles=0)
 ```
 
-One job runs every window folder side by side (one core each) and snapshots
-`tmmc/tmmc_statistics.txt` whenever it changes: RASPA3 cannot zero the
+Each window is its own job (one core; all windows in one job only when the
+user asks for packing). The job snapshots `tmmc/tmmc_statistics.txt`
+whenever it changes: RASPA3 cannot zero the
 collection matrix after initialization, so the analysis subtracts an
-early snapshot. The facility notes have the run script. Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <the highest window's upper N>}, method={"interface": "RASPA3 tmmc"}, cycles={"init": ..., "equil": ..., "prod": ...}, runs=<windows>)`. It gives the threads, the cores (runs x threads, one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. With no TMMC record (`basis.match` "none": one thread per window, no estimate), set the duration from the facility notes' time per step and record the job's windows afterwards with `raspa_bench_records`.
+early snapshot. The facility notes have the run script. Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <the highest window's upper N>}, method={"interface": "RASPA3 tmmc"}, cycles={"init": ..., "equil": ..., "prod": ...})` for one window (`runs=<windows>` only for a packed job the user asked for). It gives the threads, the cores (one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. With no TMMC record (`basis.match` "none": one thread per window, no estimate), set the duration from the facility notes' time per step and record the job's windows afterwards with `raspa_bench_records`.
 
 ## 3. Check and stitch
 

@@ -119,7 +119,11 @@ folder and job, each starting from an earlier leg's `md.restart.final`
 - A long leg goes on a node of its own: a leg sharing a node ran at half
   speed (cycle D1, 2026-11-29). `launch_plan` with `steps` does this itself
   where the pack sets `LAMMPS_EXCLUSIVE_FROM_S` (`exclusive_node_use`,
-  billed for every core). Check steps/h in the log after the first hour.
+  billed for every core): each separate leg is billed for its whole node,
+  so N legs cost N nodes. Check steps/h in the log after the first hour.
+- One leg per job, always (also independent runs: each seed, temperature
+  or pressure of a scan). Two copies side by side in one job only when the
+  user asks for packing.
 - "Is the cycle reversible?" is answered per leg end by `framework_check`
   against the start structure (hard frames, metal-O coordination),
   `trajectory_rdf` peak positions, `linker_orientation` (ring flips) and
@@ -140,7 +144,7 @@ only while its extra queue wait stays under `gpu_saves_wall_s`), and
 plan again with `device="gpu"` if they pick it. A layout on part of a
 node warns that its timing assumed a quiet node; a long leg is planned on
 the node alone and billed for all of it: tell the user the cost.
-One run per folder: `fs_ls` the folder first, it must not exist or be
+One run per folder and per job: `fs_ls` the folder first, it must not exist or be
 empty (two sessions once submitted the same run into one folder 35 s
 apart). Then `fs_mkdir`, `fs_upload` `start.data`, the input and (if
 any) the PLUMED file, merge `launch_plan`'s `job_spec` into the spec,
@@ -211,7 +215,11 @@ with a committee (`hokusai-mace-eval`'s `predict.py` per member, then
   `OMP_PLACES=cores OMP_PROC_BIND=close PMIX_MCA_psec=native`). A leg of
   30 min or more asks for the node alone (`LAMMPS_EXCLUSIVE_FROM_S` 1800,
   `exclusive_node_use`, 112 cores billed): sharing a node halved the speed
-  (cycle D1). Shorter legs may share.
+  (cycle D1). Shorter legs may share the node with other users' jobs.
+- **One leg per job** (one temperature, one pressure, one seed): each long
+  leg is billed for its whole node, so N legs cost N nodes; show that in
+  the plan. Two copies side by side in one job (the `2x1x56` benchmark
+  layout) is a measured record, used only when the user asks for packing.
 - **Measured speed:** UiO-66 primitive (456 atoms), round-2 fine-tune,
   float32: 0.20-0.33 s/step at 0.5 fs (static holds faster, collapsed
   cells slower): 40,000 steps (20 ps) fit in a 7 h request, 100,000
