@@ -127,6 +127,35 @@ def _dispersion(v):
 DISPERSION_LIBS = {"lammps": "EXTRA-PAIR"}
 
 
+def _executable_info(build: dict, exe: str | None, exe_map: dict, gpu_cfg: dict | None, prefix: str,
+                     warnings: list) -> dict:
+    """build.executable and why it is that program (kairo N5, live-f4-mlmd-1: the GPU plan named
+    the GPU build but ran lammps-cpu-d3/bin/lmp_mpi, and the session told the human it was a bug).
+    The registry record is the truth: a build id names a way of running a program, and two ids may
+    run the same binary (the HOKUSAI D3 GPU build is the CPU D3 lmp_mpi, which links the CUDA
+    libtorch). Such a plan says so, and says what puts the work on the GPU; a pack path outside the
+    record's install_path is a warning, since the pack map and the record disagree."""
+    if not exe:
+        return {}
+    info = {"executable": exe}
+    inst = (build.get("install_path") or "").rstrip("/")
+    if inst and not exe.startswith(inst + "/"):
+        warnings.append(f"{prefix}_EXE gives {exe} for {build['build_id']}, outside the build's "
+                        f"software_registry install_path {inst}: the pack and the record disagree; "
+                        "check the record before a job runs it")
+    same = sorted(b for b, e in exe_map.items() if e == exe and b != build["build_id"])
+    if same:
+        info["shares_executable_with"] = same
+        note = (f"the same program as {', '.join(same)} (software_registry install_path {inst or '?'}): "
+                "the build id names how it is run, not a separate binary")
+        if gpu_cfg:
+            gpu_in = gpu_cfg.get("input")
+            note += ("; the GPU does the work only when the job's input asks for it"
+                     + (f" ({gpu_in})" if gpu_in else ""))
+        info["executable_note"] = note
+    return info
+
+
 def _check_dispersion_build(facility, code, method, build) -> None:
     """kairo F4-5 (live-f4-mlmd-1): with method.dispersion set and no build_id, the plan took the default LAMMPS
     build, which has no pair_style dispersion/d3, so its job would stop at the input. A build whose recorded
@@ -1164,8 +1193,10 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
                         "in the queue: compare device_choice with the CPU plan before a short run")
     # the binary the job runs, from the pack's <CODE>_EXE (live-mlmd-1 gap 4: the D3 CPU build has only
     # bin/lmp_mpi, and a job script guessed `lmp`); a pack with no such map leaves it to the code's skill
-    exe = (vals.get(f"{prefix}_EXE") or {}).get(build["build_id"])
+    exe_map = vals.get(f"{prefix}_EXE") or {}
+    exe = exe_map.get(build["build_id"])
+    exe_info = _executable_info(build, exe, exe_map, gpu_cfg if on_gpu else None, prefix, warnings)
     return {"build": {**{k: build.get(k) for k in ("build_id", "version", "env_script", "data_dir")},
-                      **({"executable": exe} if exe else {})},
+                      **exe_info},
             "layout": lay, "basis": basis, "job_spec": job_spec, "estimate": estimate, "memory": memory,
             "warnings": warnings, "_gpu_capable": bool(gpu_cfg) and run_type in ("md_step", "single_point")}
