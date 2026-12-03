@@ -663,6 +663,9 @@ def fs_download(facility: str, remote_path: str, local_path: str | None = None) 
     """Download a file from a facility via rsync (falling back to scp),
     with a SHA-256 verification of the transfer. (IRI: GET /api/v1/filesystem/download/{resource_id} — deviation: rsync/scp)
 
+    remote_path is one file. A folder is refused: download its files one
+    by one, or fs_compress it into an archive and download that.
+
     local_path defaults to the same filename in the current working
     directory. Its folder is created if missing (parents too), so the
     download is the only call needed. A file that is already on this
