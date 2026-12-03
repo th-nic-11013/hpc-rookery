@@ -308,10 +308,18 @@ def cp2k_record_from_run(facility: str, parsed: dict, nodes: int, like: str | No
     converge, is recorded with valid: false and a reason; an optimisation
     stopped before converging is still a valid per-step timing (warned).
     The id is <facility>-cp2k-<date>-<label>-<runtype>-<tag>-<N>n-<R>x<T>,
-    tag defaulting to the functional.
+    tag defaulting to the functional. When that id exists and no tag was
+    given, -j<job_id> (or -2, -3, ...) goes before the layout, warned; a
+    job already in benchmarks_provenance is refused (recorded once).
+    Without like and without both blocks, like is the newest record of
+    the one system and method recorded for the output's atoms (electrons
+    and D3 agreeing), warned; with several the refusal lists their ids.
+    The record's job_id stays null (shared records keep it null): the job
+    ID is in its benchmarks_provenance record (result "job_id_in").
 
     Returns {"id", "valid", "record", "provenance", "warnings",
-    "date_source" (argument, cp2k_stamp or today), "appended"}. Read the
+    "date_source" (argument, cp2k_stamp or today), "like", "like_source"
+    (argument, default or null), "job_id_in", "appended"}. Read the
     warnings to the user. The date is part of the id: give the dry run and
     the real call the same date.
 
@@ -321,14 +329,22 @@ def cp2k_record_from_run(facility: str, parsed: dict, nodes: int, like: str | No
             (its keys include run_type, ranks, threads, natoms, electrons, cell,
             and the timings; do not rebuild it by hand).
         nodes: nodes the job ran on.
-        like: a benchmarks id to copy system, method and build from.
-        system: keys of the benchmarks system block (label, atoms,
-            elements, periodic, kpoints, electrons, cell_volume_A3)
-            overriding like's, or the whole block without like.
-        method: keys of the benchmarks method block (functional, basis,
-            cutoff_ry, hybrid, scf, dispersion, rel_cutoff_ry) overriding
-            like's, or the whole block without like.
-        job_id: the scheduler job ID (kept in benchmarks_provenance).
+        like: a benchmarks id to copy system, method and build from
+            (the launch_plan basis record of the run, when it had one);
+            omit to take the only one recorded for this system (above).
+        system: keys of the benchmarks system block overriding like's, or
+            the whole block without like, e.g. {"label": "H2O-128",
+            "elements": {"H": 256, "O": 128}, "periodic": "xyz",
+            "kpoints": "gamma"}: elements maps symbol -> count (a list of
+            one symbol per atom is counted), periodic is xyz, xy, z or
+            none (true/false are read as xyz/none); atoms and electrons
+            come from the output.
+        method: keys of the benchmarks method block overriding like's, or
+            the whole block without like, e.g. {"functional": "revPBE",
+            "dispersion": "D3", "basis": "DZVP-MOLOPT-SR-GTH", "cutoff_ry":
+            450, "rel_cutoff_ry": 60, "hybrid": false, "scf": "OT DIIS"}.
+        job_id: the scheduler job ID (kept in benchmarks_provenance, not
+            in the record, whose job_id stays null).
         build_id: the software_registry build; omit to use like's, or the default.
         date: YYYY-MM-DD; omit for the date CP2K stamped at its start.
             That stamp is the compute node's clock, which can be hours off

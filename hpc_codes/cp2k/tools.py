@@ -631,6 +631,101 @@ def _id_part(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(text).lower())
 
 
+# The forms a benchmarks system block takes, said in full in every refusal about it (N2: workers
+# passed elements as a list and periodic as true, then fixed the arguments by trial).
+_SYSTEM_FORM = ('system={"label": "H2O-128", "elements": {"H": 256, "O": 128}, "periodic": "xyz", '
+                '"kpoints": "gamma"} (elements: symbol -> count; periodic: xyz, xy, z or none; '
+                'atoms and electrons come from the output)')
+_METHOD_FORM = ('method={"functional": "revPBE", "dispersion": "D3", "basis": "DZVP-MOLOPT-SR-GTH", '
+                '"cutoff_ry": 450, "rel_cutoff_ry": 60, "hybrid": false, "scf": "OT DIIS"}')
+
+
+def _plain_system(system: dict | None, base: dict, natoms: int) -> dict | None:
+    """The caller's system block in the schema's form: periodic true/false is
+    xyz/none, and elements given as a list (one symbol per atom, [symbol,
+    count] pairs, or the symbols of like's composition) become the mapping.
+    Anything else is left for the refusal that names the form."""
+    if not system:
+        return system
+    out = dict(system)
+    if isinstance(out.get("periodic"), bool):
+        out["periodic"] = "xyz" if out["periodic"] else "none"
+    els = out.get("elements")
+    if isinstance(els, (list, tuple)):
+        if els and all(isinstance(e, (list, tuple)) and len(e) == 2 for e in els):
+            out["elements"] = {str(a): int(n) for a, n in els}
+        elif all(isinstance(e, str) for e in els) and len(els) == natoms:
+            out["elements"] = {a: els.count(a) for a in dict.fromkeys(els)}
+        elif (all(isinstance(e, str) for e in els)
+              and set(els) == set((base.get("system") or {}).get("elements") or {})):
+            del out["elements"]      # like's composition, named by its symbols only
+    return out
+
+
+def _like_key(rec: dict, need_system: bool, need_method: bool) -> str:
+    """What a like= would copy that the caller did not give: the system
+    block (less what the output gives) and the method block (less scf, the
+    solver's wording, which records of one method word differently)."""
+    sys_ = {k: v for k, v in (rec.get("system") or {}).items()
+            if k not in ("atoms", "electrons", "cell_volume_A3")}
+    meth = {k: v for k, v in (rec.get("method") or {}).items() if k != "scf"}
+    return json.dumps([sys_ if need_system else None, meth if need_method else None], sort_keys=True)
+
+
+def _default_like(facility: str, parsed: dict, need_system: bool = True,
+                  need_method: bool = True) -> tuple[dict | None, list[str]]:
+    """N2: the CP2K benchmarks records of the output's system (same atoms,
+    same electrons when both say, D3 or not as the output's dispersion
+    energy). One system and method among them (only the block the caller
+    did not give counts) is like=; several are named in the refusal. The
+    base is that one's newest record of this run type, else its newest."""
+    gone = records.superseded(facility, "benchmarks")
+    found = [r for r in records.query(facility, "benchmarks", {"code": "cp2k"})
+             if r.get("id") not in gone and r.get("valid") is not False
+             and (r.get("system") or {}).get("atoms") == parsed["natoms"]
+             and (r.get("method") or {}).get("functional")]
+    if parsed.get("electrons"):
+        found = [r for r in found if (r["system"].get("electrons") or parsed["electrons"])
+                 == parsed["electrons"]]
+    if "dispersion_ha" in parsed:
+        has_d3 = parsed["dispersion_ha"] is not None
+        found = [r for r in found if bool(r["method"].get("dispersion")) == has_d3]
+    groups: dict[str, list[dict]] = {}
+    for r in found:
+        groups.setdefault(_like_key(r, need_system, need_method), []).append(r)
+    run_type = _RUN_TYPES.get(str(parsed.get("run_type")).upper())
+    newest = [max(g, key=lambda r: (r.get("run_type") == run_type, str(r.get("date")), r["id"]))
+              for g in groups.values()]
+    if len(newest) == 1:
+        return newest[0], []
+    return None, sorted(r["id"] for r in newest)
+
+
+def _free_id(facility: str, rid: str, job_id: str | None, tag_given: bool) -> tuple[str, str | None]:
+    """N2: an id that exists gets the job id (or -2, -3, ...) appended, so two
+    runs of one layout on one date both record. A tag the caller chose is
+    kept as given (the refusal says so), and a job that is already recorded
+    is refused: recording it twice would double its weight."""
+    if job_id:
+        prov = records.query(facility, "benchmarks_provenance", {})
+        done = [p["benchmark_id"] for p in prov if str(job_id) in (p.get("job_ids") or [])]
+        if done:
+            raise records.RecordsError(f"job {job_id} is already recorded as {done[0]} "
+                                       "(benchmarks_provenance): nothing appended")
+    taken = {r["id"] for r in records.query(facility, "benchmarks", {})}
+    if rid not in taken or tag_given:
+        return rid, None
+    head, layout = rid.rsplit("-", 2)[0], "-".join(rid.rsplit("-", 2)[1:])
+    if job_id and f"{head}-j{_id_part(job_id)}-{layout}" not in taken:
+        new = f"{head}-j{_id_part(job_id)}-{layout}"
+    else:
+        n = 2
+        while f"{head}-{n}-{layout}" in taken:
+            n += 1
+        new = f"{head}-{n}-{layout}"
+    return new, f"{rid} exists (another run of this layout on this date): recorded as {new}"
+
+
 def record_from_run(facility: str, parsed: dict, nodes: int, like: str | None = None,
                     system: dict | None = None, method: dict | None = None,
                     job_id: str | None = None, build_id: str | None = None,
@@ -657,24 +752,47 @@ def record_from_run(facility: str, parsed: dict, nodes: int, like: str | None = 
     if tag is not None and not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", tag):
         raise ValueError(f"tag is a short lower-case id part, e.g. hse06 or pbe0-hse06cell: {tag!r}")
 
-    base = {}
+    base, warnings, like_source = {}, [], "argument" if like else None
     if like:
         found = records.query(facility, "benchmarks", {"id": like})
         if not found:
             raise ValueError(f"no benchmarks record {like!r} on {facility} (records_query to list them)")
         base = found[0]
+    elif not (system or {}).get("label") or not (method or {}).get("functional"):
+        # N2: no like and no whole blocks: the one recorded system and method of this output's atoms
+        base, several = _default_like(facility, parsed, not (system or {}).get("label"),
+                                      not (method or {}).get("functional"))
+        if base:
+            like, like_source = base["id"], "default"
+            warnings.append(f"like={like} chosen by itself: the only system and method recorded for "
+                            f"{parsed['natoms']} atoms (its scf: {base['method'].get('scf')!r}). Check "
+                            "they are this run's (method={...} overrides a key), or pass like= / "
+                            "system= and method= yourself")
+        else:
+            base = {}
+            which = (f"one of {', '.join(several[:6])}" + (" ..." if len(several) > 6 else "")
+                     if several else f"<a benchmarks id> (none has {parsed['natoms']} atoms)")
+            raise ValueError("no system/method to record: pass like=" + which + " of the same system "
+                             f"and method, or both blocks: {_SYSTEM_FORM}, {_METHOD_FORM}")
+    system = _plain_system(system, base, parsed["natoms"])
     sys_ = {**(base.get("system") or {}), **(system or {})}
     meth = {**(base.get("method") or {}), **(method or {})}
     if not sys_.get("label") or not meth.get("functional"):
         raise ValueError("no system/method to record: pass like=<a benchmarks id> of the same "
-                         "system and method, or system= and method= blocks")
+                         f"system and method, or both blocks: {_SYSTEM_FORM}, {_METHOD_FORM}")
+    form = []
+    if not isinstance(sys_.get("elements"), dict):
+        form.append(f"system.elements is a mapping symbol -> count, not {sys_.get('elements')!r}")
+    if sys_.get("periodic") not in ("xyz", "xy", "z", "none"):
+        form.append(f"system.periodic is xyz, xy, z or none, not {sys_.get('periodic')!r}")
+    if form:
+        raise ValueError("nothing appended: " + "; ".join(form) + f". The block: {_SYSTEM_FORM}")
     if sys_.get("atoms") not in (None, parsed["natoms"]):
         raise ValueError(f"system {sys_['label']} has {sys_['atoms']} atoms but the output has "
                          f"{parsed['natoms']}: wrong like= or a different structure")
     sys_["atoms"] = parsed["natoms"]
     if parsed.get("electrons"):
         sys_["electrons"] = parsed["electrons"]
-    warnings = []
     if (parsed.get("cell") or {}).get("volume") and "cell_volume_A3" not in (system or {}):
         sys_["cell_volume_A3"] = round(parsed["cell"]["volume"], 1)
     elif "cell_volume_A3" in sys_ and "cell_volume_A3" not in (system or {}):
@@ -773,9 +891,13 @@ def record_from_run(facility: str, parsed: dict, nodes: int, like: str | None = 
     else:
         date, date_source = datetime.date.today().isoformat(), "today"
     rpn = R // nodes
+    tag_given = tag is not None
     tag = tag or _id_part(meth["functional"]) or None
     rid = (f"{facility}-cp2k-{date}-{_id_part(sys_['label'])}-{_id_part(run_type)}"
            + (f"-{tag}" if tag else "") + f"-{nodes}n-{rpn}x{T}")
+    rid, moved = _free_id(facility, rid, job_id, tag_given)
+    if moved:
+        warnings.append(moved + ": give the dry run and the real call the same arguments")
     rec = {"id": rid, "facility": facility, "partition": partition, "node_type": node_type,
            "code": "cp2k", "version": version, **build_fields,
            "system": sys_, "method": meth, "run_type": run_type, "nodes": nodes,
@@ -799,7 +921,10 @@ def record_from_run(facility: str, parsed: dict, nodes: int, like: str | None = 
                                    + ("\n(an id that exists: pass a tag, or supersede the old record)"
                                       if any("already exists" in e for e in errs) else ""))
     out = {"id": rid, "valid": rec["valid"], "record": rec, "provenance": prov,
-           "warnings": warnings, "date_source": date_source, "appended": False}
+           "warnings": warnings, "date_source": date_source, "like": like,
+           "like_source": like_source, "appended": False,
+           # the record's job_id stays null (shared records keep it null); the job is in provenance
+           "job_id_in": f"benchmarks_provenance {rid}" if prov else None}
     if dry_run:
         return out
     records.append(facility, "benchmarks", rec)
