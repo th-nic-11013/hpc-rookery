@@ -89,7 +89,7 @@ It writes `aimd_nvt.inp` beside `subsys.inc`, with the single point's DFT
 block (pass the same `functional`, `cutoff_ry`, `scf`, `multiplicity`) plus:
 - ASPC extrapolation (order 3), which makes later steps several times cheaper;
 - trajectory and velocities every step;
-- a restart file every step (CP2K writes none at a `WALLTIME` stop, so the
+- a restart file and the wavefunction every step (CP2K writes none at a `WALLTIME` stop, so the
   next leg starts from the last step that wrote one);
 - `WALLTIME` = `duration` minus 15 minutes (`24:00:00` → `85500`), so
   CP2K stops cleanly after its last complete step. Without `duration` the
