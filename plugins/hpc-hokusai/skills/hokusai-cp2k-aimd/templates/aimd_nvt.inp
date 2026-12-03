@@ -55,7 +55,7 @@
     &RESTART
       BACKUP_COPIES 1
       &EACH
-        MD 10
+        MD 1
       &END EACH
     &END RESTART
   &END PRINT
