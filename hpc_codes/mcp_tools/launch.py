@@ -27,7 +27,8 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
                 steps: Annotated[int | None, Field(description=STEPS)] = None, hfx_memory_mb: int | None = None,
                 gpus: int | None = None, device: Literal["gpu", "cpu"] | None = None,
                 layout: str | None = None, cycles: int | dict | None = None,
-                runs: int | None = None, partition: str | None = None) -> dict:
+                runs: int | None = None, partition: str | None = None,
+                max_cores: int | None = None) -> dict:
     """How to launch a run of `code` on this facility: the build, the
     ranks x threads layout and node count, a job-spec fragment for
     submit_job, and a cost estimate, from the recorded builds and
@@ -103,6 +104,15 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
       (OMP_PROC_BIND/OMP_PLACES and srun --cpu-bind), the node to itself
       where the facility says so. Unbound or spread over both sockets,
       MACE training ran 4-10x slower. Refused where nothing is measured.
+
+    Core cap: max_cores=N plans a one-node job of at most N cores on a
+    shared node (kairo nano tasks, at most 8): the best recorded layout
+    cut to fit (threads per rank kept, fewer ranks), or layout="RxT"
+    within the cap, recorded or not. The estimate is the measured time
+    scaled by cores (an upper bound; none without a record), the plan is
+    signed for the capped resources, and the guard checks them as any
+    plan. A GPU plan (its cores come with the GPU) over the cap, a
+    benchmark or nodes > 1 is refused.
 
     Layout override: layout="RxT" with nodes=N takes that layout instead
     of the best one, only when this system (label), method and run type
@@ -196,10 +206,12 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
             point per job; more only when the user asked for packing).
         partition: a GPU pack's partition other than its default, among
             the pack's GPU partitions (e.g. "gpu_i"); refused on CPU.
+        max_cores: the most cores the job may ask (one node, shared); see
+            "Core cap" above.
     """
     result = launch.plan(facility, code, run_type, system, method, build_id, nodes,
                          optimize, steps, hfx_memory_mb, gpus, device, layout, cycles, runs,
-                         partition=partition)
+                         partition=partition, max_cores=max_cores)
     if submit_guard.enabled():
         # G95: submit_job then accepts only this job_spec's resources and attributes.
         result["job_spec"]["plan_signature"] = submit_guard.sign(facility, result["job_spec"])

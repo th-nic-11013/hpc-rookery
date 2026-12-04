@@ -557,7 +557,7 @@ def _mc_cycles(cycles) -> dict | None:
 
 
 def _mc_plan(facility, code, prefix, vals, launch, system, method, build_id, nodes, optimize,
-             steps, cycles, runs, gpus, device, layout) -> dict:
+             steps, cycles, runs, gpus, device, layout, max_cores=None) -> dict:
     """A Monte Carlo point: one process of T threads, on one node, timed in seconds per MC
     step from the nearest recorded loading. `runs` > 1 (points side by side in one job)
     only when the user asked for packing; the default is one point per job."""
@@ -599,6 +599,13 @@ def _mc_plan(facility, code, prefix, vals, launch, system, method, build_id, nod
              and (partition is None or r["partition"] == partition)]
     exact = [r for r in every if label and _same(r["system"]["label"], label)
              and all(_method_matches(r["method"], k, v) for k, v in (method or {}).items())]
+    if max_cores is not None:          # only thread counts whose job fits the cap
+        fits = [r for r in exact if (runs or 1) * r["threads_per_rank"] <= max_cores]
+        if exact and not fits:
+            warnings.append(f"max_cores={max_cores}: no {label} record fits "
+                            f"({', '.join(sorted({'1x%d' % r['threads_per_rank'] for r in exact}))}); "
+                            "the pack default instead, no estimate")
+        exact = fits
     chosen, estimate, options = None, None, []
     if exact:
         variants = {(r["method"].get("model"), r["method"].get("interface")) for r in exact}
@@ -681,6 +688,9 @@ def _mc_plan(facility, code, prefix, vals, launch, system, method, build_id, nod
                         "raspa_bench_records, then plan again")
         basis = {"match": "none", "run_type": None, "record_ids": [], "options": [], "why": why,
                  "default_layout": "pack"}
+    if max_cores is not None and runs * T > max_cores:
+        raise ValueError(f"max_cores={max_cores}: {runs} run(s) x {T} threads ({prefix}_DEFAULT_LAYOUT or the "
+                         "record) is over it; fewer runs per job")
     if runs * T > cores:
         raise ValueError(f"{runs} runs x {T} threads = {runs * T} cores, more than one {partition} node "
                          f"has ({cores}): at most {cores // T} runs per job; split the batch")
@@ -705,18 +715,26 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
          steps: int | None = None, hfx_memory_mb: int | None = None,
          gpus: int | None = None, device: str | None = None, layout: str | None = None,
          cycles: int | dict | None = None, runs: int | None = None, compare: bool = True,
-         partition: str | None = None) -> dict:
+         partition: str | None = None, max_cores: int | None = None) -> dict:
     """See launch_plan. `compare` (internal): for a CPU pack with a measured
     <CODE>_GPU, also plan the other device and add `device_choice`."""
     if run_type == "eval" and not packs.pack_values(facility, code).get(f"{code.upper().replace('-', '_')}"
                                                                        "_GPUS_PER_NODE"):
         raise ValueError(f'run_type="eval" scores an MLIP model on labelled frames (a GPU pack such as mace, '
                          f"on GPU or device=\"cpu\"); {facility}'s {code} pack is not one")
+    _check_max_cores(max_cores, run_type, nodes)
     result = _plan(facility, code, run_type, system, method, build_id, nodes, optimize, steps,
-                   hfx_memory_mb, gpus, device, layout, cycles, runs, partition)
+                   hfx_memory_mb, gpus, device, layout, cycles, runs, partition, max_cores)
+    if max_cores is not None:
+        res = result["job_spec"]["resources"]
+        asked = res["node_count"] * res["processes_per_node"] * res["cpu_cores_per_process"]
+        if asked > max_cores:          # a GPU plan's cores come with its GPU (cores_per_gpu): never cut
+            raise ValueError(f"max_cores={max_cores}: this {code} plan on {facility} asks {asked} cores "
+                             f"({result['layout']}) and its layout is fixed (a GPU plan bills the GPU's cores); "
+                             'plan the CPU run (device="cpu") or another facility')
     if run_type == "eval":
         _eval_estimate(result, facility, code, system, steps)
-    if compare and result.get("_gpu_capable"):
+    if compare and result.get("_gpu_capable") and max_cores is None:
         _add_device_choice(result, facility, code, run_type, system, method, steps, optimize)
     result.pop("_gpu_capable", None)
     return result
@@ -825,12 +843,31 @@ def _add_device_choice(result, facility, code, run_type, system, method, steps, 
     result["device_choice"] = choice
 
 
+def _check_max_cores(max_cores, run_type, nodes) -> None:
+    if max_cores is None:
+        return
+    if isinstance(max_cores, bool) or not isinstance(max_cores, int) or max_cores < 1:
+        raise ValueError("max_cores is the most cores the job may ask, a positive integer")
+    if run_type == "benchmark":
+        raise ValueError('max_cores does not apply to run_type="benchmark": the layout scan needs its node '
+                         "alone")
+    if nodes not in (None, 1):
+        raise ValueError(f"max_cores caps a one-node job; nodes={nodes} is not possible with it")
+
+
+def _capped(R: int, T: int, max_cores: int) -> tuple[int, int]:
+    """The largest layout within max_cores that keeps the threads per rank (fewer threads when one rank
+    alone is over the cap): 16x7 at 8 -> 1x7, 1x56 at 8 -> 1x8, 28x4 at 8 -> 2x4."""
+    t = min(T, max_cores)
+    return max(1, min(R, max_cores // t)), t
+
+
 def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | None = None,
           build_id: str | None = None, nodes: int | None = None, optimize: str = "cost",
           steps: int | None = None, hfx_memory_mb: int | None = None,
           gpus: int | None = None, device: str | None = None, layout: str | None = None,
           cycles: int | dict | None = None, runs: int | None = None,
-          partition: str | None = None) -> dict:
+          partition: str | None = None, max_cores: int | None = None) -> dict:
     if run_type != "mc_step" and (cycles is not None or runs is not None):
         raise ValueError('cycles and runs are for run_type="mc_step" (a Monte Carlo point); '
                          "an MD or optimisation run takes steps")
@@ -849,8 +886,16 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
     if layout is not None:
         if not re.fullmatch(r"[1-9]\d*x[1-9]\d*", str(layout)):
             raise ValueError(f'layout is "<ranks per node>x<threads per rank>", e.g. "16x7": {layout!r}')
-        if nodes is None and run_type != "benchmark":
+        if nodes is None and run_type != "benchmark" and max_cores is None:
             raise ValueError("layout= needs nodes=: the layout is picked among the records at that node count")
+    cap_layout = None
+    if max_cores is not None:
+        nodes = 1
+        if layout is not None and run_type != "mc_step":
+            lr, lt = (int(x) for x in str(layout).split("x"))
+            if lr * lt > max_cores:
+                raise ValueError(f"layout {layout} is {lr * lt} cores, over max_cores={max_cores}")
+            cap_layout, layout = (lr, lt), None    # within the cap: taken as asked, recorded or not
     vals = packs.pack_values(facility, code)
     prefix = code.upper().replace("-", "_")
     launch = vals.get(f"{prefix}_LAUNCH")
@@ -858,7 +903,7 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
         raise ValueError(f"{facility}'s {code} pack values have no {prefix}_LAUNCH template")
     if run_type == "mc_step":
         return _mc_plan(facility, code, prefix, vals, launch, system, method, build_id, nodes,
-                        optimize, steps, cycles, runs, gpus, device, layout)
+                        optimize, steps, cycles, runs, gpus, device, layout, max_cores)
     if run_type == "benchmark" and isinstance(vals.get(f"{prefix}_BENCH"), dict):
         return _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, layout,
                                     gpus, device)
@@ -1075,7 +1120,10 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
                 warnings.append(f"no steps, so the leg's length is unknown: a leg of {_hms(int(float(long_from)))} "
                                 "or more asks for its node alone (exclusive_node_use, every core billed); "
                                 "pass steps to plan it")
-            if mlmd_leg and total is not None and total >= float(long_from):
+            if mlmd_leg and total is not None and total >= float(long_from) and max_cores is not None:
+                warnings.append(f"a long MLMD leg ({_hms(int(total))}) would ask for its node alone; max_cores "
+                                f"keeps it on {max_cores} cores of a shared node, which may run slower")
+            elif mlmd_leg and total is not None and total >= float(long_from):
                 exclusive = True
                 if not picked:        # the whole node is billed, so the fastest layout is also the cheapest
                     fastest = min((r for r in group if r["nodes"] == n), key=lambda r: r["metric"]["value"])
@@ -1179,6 +1227,28 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
             basis["default_layout"] = default_layout
         estimate = None
 
+    if max_cores is not None and not on_gpu:
+        want = cap_layout or ((R, T) if R * T <= max_cores else _capped(R, T, max_cores))
+        if want != (R, T):
+            measured = R * T
+            R, T = want
+            how = "as asked (layout=)" if cap_layout else "the recorded layout cut to fit"
+            basis["why"] += f"; capped to {R}x{T} by max_cores={max_cores} ({how})"
+            basis["capped"] = {"max_cores": max_cores, "from_cores": measured, "layout": f"{R}x{T}"}
+            if estimate:
+                # fewer cores never run faster than linear scaling, so scaling by cores is an upper bound
+                f = max(1.0, measured / (R * T))
+                v2 = estimate["value"] * f
+                tw = estimate["total_wall_s"] * f if estimate.get("total_wall_s") is not None else None
+                estimate = {**estimate, "value": v2, "rough": True, "scaled_by_cores": round(f, 3),
+                            "core_hours_per_unit": round(v2 * R * T / 3600, 4),
+                            "total_wall_s": round(tw, 1) if tw is not None else None,
+                            "total_core_hours": round(tw * R * T / 3600, 2) if tw is not None else None,
+                            "suggested_duration": _duration(tw) if tw is not None else None}
+            warnings.append(f"max_cores={max_cores}: layout {R}x{T} on a shared node, not the measured "
+                            f"{measured}-core one" + ("; the estimate is the measured time scaled by cores "
+                                                     "(an upper bound)" if estimate else "; no estimate"))
+        exclusive = False
     subs = {k: v for k, v in vals.items() if not isinstance(v, (dict, list))}
     subs.update(R=R, T=T, N=nodes, env_script=build["env_script"])
     job_spec = {**_fill(launch, subs),
