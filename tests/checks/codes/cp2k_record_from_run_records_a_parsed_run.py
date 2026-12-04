@@ -105,10 +105,10 @@ def cp2k_record_from_run_records_a_parsed_run():
 
             before = count()
             for args, kw, msg in (
-                    ((sp, 1), {"like": like["id"]}, "already exists"),   # the r2SCAN record above
+                    ((sp, 1), {"like": like["id"], "tag": "r2scan"}, "already exists"),  # a tag is kept
                     ((sp, 3), {"like": like["id"]}, "do not divide"),
                     ((sp, 1), {"like": "no-such-record"}, "no benchmarks record"),
-                    ((sp, 1), {}, "pass like="),
+                    ((sp, 1), {}, "pass like=one of"),   # PBE and r2SCAN: two methods for 456 atoms
                     (({**sp, "natoms": 455}, 1), {"like": like["id"]}, "atoms"),
                     (({k: v for k, v in sp.items() if k != "ranks"}, 1), {"like": like["id"]},
                      "older cp2k_parse_output"),
