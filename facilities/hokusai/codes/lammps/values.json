@@ -24,6 +24,7 @@
     "partition": "gpu_i",
     "cores_per_gpu": 28,
     "build_id": "lammps-4jul2026-metatomic-d3-mpi-gpu-gcc",
+    "input": "pair_style metatomic <model.pt> ... device cuda; without it the model runs on the CPU cores",
     "launch": {
       "pre_launch": "source {env_script}",
       "launcher": "srun --mpi=pmix --ntasks=1 --cpus-per-task={T} --cpu-bind=cores",
