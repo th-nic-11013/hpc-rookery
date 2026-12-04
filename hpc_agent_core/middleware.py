@@ -407,6 +407,27 @@ def _slow_command_message(fac, wait_s: float) -> str:
             f'"computer": {{"timeout": ...}} in {config.config_path(fac)}.')
 
 
+#: A line the login shell's own startup files print (`bash -l` reads them on
+#: every call): "/home/<u>/.bashrc: line 24: sq: command not found" on
+#: HOKUSAI. It is not the command's error (kairo N3).
+_LOGIN_NOISE_RE = re.compile(
+    r"^(?:\S*/)?\.(?:bashrc|bash_profile|bash_login|profile)(?::\s*line \d+)?:\s")
+
+
+def _without_login_noise(detail: str) -> str:
+    """The command's own error first; the login shell's startup lines, once
+    each, after it under a label (so they are still visible, never mistaken
+    for the error)."""
+    lines = detail.splitlines()
+    noise = [ln for ln in lines if _LOGIN_NOISE_RE.match(ln.strip())]
+    if not noise:
+        return detail
+    own = "\n".join(ln for ln in lines if not _LOGIN_NOISE_RE.match(ln.strip())).strip()
+    seen = list(dict.fromkeys(ln.strip() for ln in noise))
+    label = "[login shell noise, not the command's error: " + " | ".join(seen) + "]"
+    return f"{own}\n{label}" if own else label
+
+
 def run_command(facility: "Facility | str", cmd: str, timeout: float | None = None) -> str:
     """Run a shell command on `facility`'s login node; return stdout.
 
@@ -454,7 +475,8 @@ def run_command(facility: "Facility | str", cmd: str, timeout: float | None = No
         if (_looks_unreachable(detail, result.returncode)
                 or not config.config_path(fac).exists()):
             raise _connection_failure(fac, frontend, detail, result.returncode)
-        raise RuntimeError(detail or f"command exited with code {result.returncode}")
+        raise RuntimeError(_without_login_noise(detail)
+                           or f"command exited with code {result.returncode}")
     output = result.stdout or ""
     if len(output) > OUTPUT_LIMIT_BYTES:
         output = (output[:OUTPUT_LIMIT_BYTES]
@@ -624,7 +646,21 @@ def download_file(facility: "Facility | str", remote_path: str, local_dest: Path
     local_dest = Path(local_dest)
     local_dest.parent.mkdir(parents=True, exist_ok=True)
 
-    remote_sha = run_command(facility, f"sha256sum {quote_path(remote_path)}").split()[0]
+    # fs_download moves one file. A folder used to reach sha256sum and fail
+    # with "Is a directory" under the login shell's noise (kairo N3,
+    # live-f14-place-1/2): say what to do instead, in the same one ssh call.
+    q = quote_path(remote_path)
+    probe = run_command(facility, f"if [ -d {q} ]; then echo IS_A_FOLDER; "
+                                  f"else sha256sum {q}; fi")
+    if "IS_A_FOLDER" in (probe or ""):
+        folder = remote_path.rstrip("/")
+        raise ValueError(
+            f"remote_path {remote_path} is a folder on {facility}; fs_download moves one "
+            "file. Either download the files you need one by one (fs_ls the folder, then "
+            f"fs_download each {folder}/<name>), or pack the folder first: "
+            f"fs_compress(paths=[\"{folder}\"], archive_path=\"{folder}.tar.gz\") and "
+            "fs_download that archive.")
+    remote_sha = probe.split()[0]
 
     remote_name = Path(remote_path).name
     transport = _make_transport(facility)
