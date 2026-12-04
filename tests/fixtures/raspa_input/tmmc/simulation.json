@@ -1,0 +1,36 @@
+{
+  "SimulationType": "MonteCarloTransitionMatrix",
+  "RandomSeed": 31301,
+  "NumberOfCycles": 33000,
+  "NumberOfInitializationCycles": 2000,
+  "NumberOfEquilibrationCycles": 0,
+  "PrintEvery": 1650,
+  "Systems": [
+    {
+      "Type": "Framework",
+      "Name": "UiO-66",
+      "NumberOfUnitCells": [
+        2,
+        2,
+        2
+      ],
+      "ChargeMethod": "Ewald",
+      "ExternalTemperature": 298.0,
+      "ExternalPressure": 950.7,
+      "MacroStateUseBias": true,
+      "MacroStateMinimumNumberOfMolecules": 0,
+      "MacroStateMaximumNumberOfMolecules": 12
+    }
+  ],
+  "Components": [
+    {
+      "Name": "water",
+      "FugacityCoefficient": 1.0,
+      "TranslationProbability": 0.5,
+      "RotationProbability": 0.5,
+      "ReinsertionProbability": 0.5,
+      "SwapProbability": 1.5,
+      "CreateNumberOfMolecules": 0
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 hpc_codes/server.py loads every module in this folder. A new raspa tool goes here.
 Inputs and output parsing are hyogo's (raspa_make_input, raspa_parse_output).
 """
-from hpc_codes import build_check, raspa
+from hpc_codes import build_check, raspa, raspa_input
 from hpc_codes.mcp_tools import _tool
 
 
@@ -25,6 +25,45 @@ def raspa_check_build(facility: str, build_id: str | None = None) -> dict:
             default build.
     """
     return build_check.raspa_check_build(facility, build_id)
+
+
+@_tool
+def raspa_check_input(facility: str, input_dir: str, dry_run: bool = False, local: bool = False,
+                      build_id: str | None = None) -> dict:
+    """Check a RASPA3 input folder before a job runs it (RASPA3 has no
+    parse-only mode; this is cp2k_check_input's counterpart). Read-only on
+    the cluster, no permission step needed.
+
+    Always: simulation.json, force_field.json, each component's <Name>.json
+    and each framework's <Name>.cif parse and agree: every pseudo atom a CIF
+    label or molecule names is defined, the box is at least twice the cutoff
+    wide in every direction, cycle counts and move probabilities are usable,
+    a component that swaps molecules has a system pressure, a TMMC system has
+    its macrostate range. Warns on a charged framework under Ewald, an atom
+    with neither Lennard-Jones nor charge, PrintEvery past the production.
+
+    dry_run=true (folder on the cluster) also runs raspa3 on the login node
+    in a scratch copy cut to 0+0+1 cycles (at most 10 molecules created),
+    one thread, 90 s, then removes the copy: RASPA3's own verdict on the
+    input. Use it before the first submit of a new input shape.
+
+    Returns {"ok", "input_dir", "local", "files", "errors", "warnings",
+    "summary": {"simulation_type", "systems": [{"type", "name", "atoms",
+    "min_width_A"}], "components", "cutoff_A", "framework_charge"},
+    "dry_run": null | {"ran", "exit_code", "timed_out", "ok", "finished",
+    "errors", "stderr_tail", "stdout_tail"}, "build_id"}.
+
+    Args:
+        facility: Facility slug, e.g. "hokusai". See get_facilities().
+        input_dir: the folder raspa3 runs in (simulation.json and its
+            files), on the cluster (absolute or under ~), or local with
+            local=true.
+        dry_run: also run raspa3 for 0+0+1 cycles on the login node.
+        local: the folder is on this machine (before the upload); no dry run.
+        build_id: a software_registry build_id (code raspa) for the dry run;
+            omit for the default build.
+    """
+    return raspa_input.check_input(facility, input_dir, local, dry_run, build_id)
 
 
 @_tool
