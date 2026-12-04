@@ -220,15 +220,20 @@ def _samples_errors(rec: dict, where: str) -> list[str]:
     return []
 
 
-def _link_errors(recs: dict) -> list[str]:
+def _link_errors(recs: dict, unread: set = frozenset()) -> list[str]:
+    """Links between record types; a link into a type whose file did not load (`unread`) is not checked."""
     errs = []
     builds = {r.get("build_id") for r in recs["software_registry"]}
     bench = {r.get("id") for r in recs["benchmarks"]}
     for r in recs["benchmarks"]:
+        if "software_registry" in unread:
+            break
         if r.get("build_id") not in builds and not r.get("build_external"):
             errs.append(f"benchmarks[{r.get('id')}]: build_id {r.get('build_id')} is not in "
                         "software_registry and not build_external")
     for p in recs["benchmarks_provenance"]:
+        if "benchmarks" in unread:
+            break
         if p.get("benchmark_id") not in bench:
             errs.append(f"benchmarks_provenance[{p.get('id')}]: unknown benchmark")
     return errs
@@ -291,6 +296,15 @@ def _append_many(facility: str, rtype: str, batch: list) -> dict:
     return {"ids": [o["id"] for o in out], "count": len(out), "scope": "user", "path": out[0]["path"]}
 
 
+class _NoAliases(yaml.SafeDumper):
+    """kairo F1-f: records sharing one sub-mapping (a batch's `system`) were dumped as &id001 / *id001. PyYAML numbers
+    anchors per dump, so the next batch's &id001 repeated one already in the file, which then no longer loaded and
+    every record in it went missing (check: "unknown benchmark" for each provenance row). Write each value out."""
+
+    def ignore_aliases(self, data):
+        return True
+
+
 def _write(facility: str, rtype: str, batch: list) -> list[dict]:
     recs = [{k: v for k, v in r.items() if k != "_scope"} for r in batch]
     idf = _type(rtype)["id_field"]
@@ -300,19 +314,22 @@ def _write(facility: str, rtype: str, batch: list) -> list[dict]:
         path.write_text(f"# {rtype} records for {facility}, written by hpc-codes\n"
                         f"schema_version: {schema()['schema_version']}\nrecords:\n")
     with path.open("a") as fh:
-        fh.write(yaml.safe_dump(recs, sort_keys=False, allow_unicode=True, width=100))
+        fh.write(yaml.dump(recs, Dumper=_NoAliases, sort_keys=False, allow_unicode=True, width=100))
     return [{"id": r.get(idf), "scope": "user", "path": str(path)} for r in recs]
 
 
 def check(facility: str) -> dict:
-    recs, counts, errs = {}, {}, []
+    recs, counts, errs, unread = {}, {}, [], set()
     for rtype in types():
         recs[rtype] = []
         for scope, path in _sources(facility, rtype):
             try:
                 loaded = _load(path)
             except (RecordsError, yaml.YAMLError) as exc:
-                errs.append(str(exc))
+                # F1-f: one line naming the file; links into its records are not checked (each would read "unknown")
+                errs.append(f"{path}: does not load, so none of its {rtype} records were read: "
+                            + " ".join(str(exc).split()))
+                unread.add(rtype)
                 continue
             for r in loaded:
                 errs += _record_errors(facility, rtype, r, scope)
@@ -320,5 +337,5 @@ def check(facility: str) -> dict:
         ids = [r.get(_type(rtype)["id_field"]) for r in recs[rtype]]
         errs += [f"{rtype}: duplicate id {i}" for i in sorted({i for i in ids if ids.count(i) > 1})]
         counts[rtype] = len(recs[rtype])
-    errs += _link_errors(recs)
+    errs += _link_errors(recs, unread)
     return {"counts": counts, "errors": errs}
