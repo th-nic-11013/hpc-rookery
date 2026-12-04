@@ -1,0 +1,209 @@
+{
+  "MixingRule": "Lorentz-Berthelot",
+  "TruncationMethod": "shifted",
+  "TailCorrections": false,
+  "CutOffVDW": 12.0,
+  "CutOffCoulomb": 12.0,
+  "PseudoAtoms": [
+    {
+      "name": "C_carb",
+      "framework": true,
+      "print_to_output": true,
+      "element": "C",
+      "print_as": "C",
+      "mass": 12.0107,
+      "charge": 0.755878
+    },
+    {
+      "name": "C_h",
+      "framework": true,
+      "print_to_output": true,
+      "element": "C",
+      "print_as": "C",
+      "mass": 12.0107,
+      "charge": -0.163812
+    },
+    {
+      "name": "C_ipso",
+      "framework": true,
+      "print_to_output": true,
+      "element": "C",
+      "print_as": "C",
+      "mass": 12.0107,
+      "charge": 0.026283
+    },
+    {
+      "name": "H_ar",
+      "framework": true,
+      "print_to_output": true,
+      "element": "H",
+      "print_as": "H",
+      "mass": 1.00794,
+      "charge": 0.157762
+    },
+    {
+      "name": "H_oh",
+      "framework": true,
+      "print_to_output": true,
+      "element": "H",
+      "print_as": "H",
+      "mass": 1.00794,
+      "charge": 0.667598
+    },
+    {
+      "name": "O_carb",
+      "framework": true,
+      "print_to_output": true,
+      "element": "O",
+      "print_as": "O",
+      "mass": 15.9994,
+      "charge": -0.713813
+    },
+    {
+      "name": "O_mu3",
+      "framework": true,
+      "print_to_output": true,
+      "element": "O",
+      "print_as": "O",
+      "mass": 15.9994,
+      "charge": -0.986157
+    },
+    {
+      "name": "O_oh",
+      "framework": true,
+      "print_to_output": true,
+      "element": "O",
+      "print_as": "O",
+      "mass": 15.9994,
+      "charge": -1.776116
+    },
+    {
+      "name": "Zr",
+      "framework": true,
+      "print_to_output": true,
+      "element": "Zr",
+      "print_as": "Zr",
+      "mass": 91.224,
+      "charge": 2.711582
+    },
+    {
+      "name": "Ow",
+      "framework": false,
+      "print_to_output": true,
+      "element": "O",
+      "print_as": "O",
+      "mass": 15.9994,
+      "charge": 0.0
+    },
+    {
+      "name": "Hw",
+      "framework": false,
+      "print_to_output": true,
+      "element": "H",
+      "print_as": "H",
+      "mass": 1.00794,
+      "charge": 0.5564
+    },
+    {
+      "name": "Mw",
+      "framework": false,
+      "print_to_output": false,
+      "element": "",
+      "print_as": "",
+      "mass": 0.0,
+      "charge": -1.1128
+    }
+  ],
+  "SelfInteractions": [
+    {
+      "name": "C_carb",
+      "type": "lennard-jones",
+      "parameters": [
+        52.8381,
+        3.43085
+      ],
+      "source": "UFF"
+    },
+    {
+      "name": "C_h",
+      "type": "lennard-jones",
+      "parameters": [
+        52.8381,
+        3.43085
+      ],
+      "source": "UFF"
+    },
+    {
+      "name": "C_ipso",
+      "type": "lennard-jones",
+      "parameters": [
+        52.8381,
+        3.43085
+      ],
+      "source": "UFF"
+    },
+    {
+      "name": "H_ar",
+      "type": "lennard-jones",
+      "parameters": [
+        22.1417,
+        2.57113
+      ],
+      "source": "UFF"
+    },
+    {
+      "name": "H_oh",
+      "type": "lennard-jones",
+      "parameters": [
+        22.1417,
+        2.57113
+      ],
+      "source": "UFF"
+    },
+    {
+      "name": "O_carb",
+      "type": "lennard-jones",
+      "parameters": [
+        30.1932,
+        3.11815
+      ],
+      "source": "UFF"
+    },
+    {
+      "name": "O_mu3",
+      "type": "lennard-jones",
+      "parameters": [
+        30.1932,
+        3.11815
+      ],
+      "source": "UFF"
+    },
+    {
+      "name": "O_oh",
+      "type": "lennard-jones",
+      "parameters": [
+        30.1932,
+        3.11815
+      ],
+      "source": "UFF"
+    },
+    {
+      "name": "Zr",
+      "type": "lennard-jones",
+      "parameters": [
+        34.7222,
+        2.78317
+      ],
+      "source": "UFF"
+    },
+    {
+      "name": "Ow",
+      "type": "lennard-jones",
+      "parameters": [
+        93.2,
+        3.1589
+      ],
+      "source": "TIP4P/2005"
+    }
+  ]
+}

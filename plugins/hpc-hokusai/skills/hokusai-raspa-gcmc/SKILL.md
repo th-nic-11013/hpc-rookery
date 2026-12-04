@@ -17,7 +17,7 @@ permission before any submit.
   cluster, one folder per point; locally the downloaded `output/` and the
   isotherm table.
 - **Tools:** `raspa_make_input`, `raspa_parse_output` (hyogo; local),
-  `launch_plan`, `raspa_bench_records`, `fs_mkdir`, `fs_upload`,
+  `launch_plan`, `raspa_bench_records`, `fs_mkdir`, `fs_upload`, `raspa_check_input`,
   `render_job_script`, `submit_job`, `get_job_status`, `fs_tail`,
   `fs_download`.
 - **Preconditions:** RASPA3 3.0.30 in `software_registry`; the
@@ -66,7 +66,7 @@ raspa_make_input(framework_path="uio66.extxyz", mode="gcmc", out_dir="des/p0.30"
 ```
 
 One job per point (several folders side by side in one job only when the
-user asks for packing). Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <the most the point will hold: the expected loading from empty; the filled count for desorption>}, method={"interface": "RASPA3 gcmc"}, cycles={"init": ..., "equil": ..., "prod": ...})` (add `runs=<points>` with the largest loading only for a packed job the user asked for). It gives the threads, the cores (one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. A plan capped at the time limit says how many cycles fit (`estimate.cycles_per_job`): shorten production to fit and continue (below). No record of the box (`basis.match` "none"): time a short run first. `render_job_script` (show it), ask, `submit_job`. After a finished run, `raspa_bench_records` (dry run first) records its timing for the next plan.
+user asks for packing). Size the job with `launch_plan(facility, code="raspa", run_type="mc_step", system={"label": <box label of the records, e.g. UiO-66-conv-2x2x2-water>, "atoms": <framework atoms>, "molecules": <the most the point will hold: the expected loading from empty; the filled count for desorption>}, method={"interface": "RASPA3 gcmc"}, cycles={"init": ..., "equil": ..., "prod": ...})` (add `runs=<points>` with the largest loading only for a packed job the user asked for). It gives the threads, the cores (one node), the partition and `estimate.suggested_duration` from seconds per MC step of the nearest recorded loading (a cycle is max(20, N) steps). Merge its `job_spec`. A plan capped at the time limit says how many cycles fit (`estimate.cycles_per_job`): shorten production to fit and continue (below). No record of the box (`basis.match` "none"): time a short run first. `raspa_check_input(facility, input_dir=<the uploaded folder>, dry_run=true)` before the first submit of an input shape (a static check of the folder, then raspa3 for 0+0+1 cycles on the login node; `ok` false: fix and upload again), the static check alone for the rest. `render_job_script` (show it), ask, `submit_job`. After a finished run, `raspa_bench_records` (dry run first) records its timing for the next plan.
 
 **Hit the time limit?** The run keeps writing `output/restart_*.json`
 (every 5000 cycles, manual). Continue with a new folder whose

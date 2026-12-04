@@ -1,0 +1,31 @@
+{
+  "SimulationType": "MonteCarlo",
+  "RandomSeed": 14801,
+  "NumberOfCycles": 10000,
+  "NumberOfInitializationCycles": 5000,
+  "NumberOfEquilibrationCycles": 5000,
+  "PrintEvery": 500,
+  "Systems": [
+    {
+      "Type": "Framework",
+      "Name": "UiO-66",
+      "NumberOfUnitCells": [
+        1,
+        1,
+        1
+      ],
+      "ChargeMethod": "Ewald",
+      "ExternalTemperature": 298.0
+    }
+  ],
+  "Components": [
+    {
+      "Name": "water",
+      "FugacityCoefficient": 1.0,
+      "TranslationProbability": 0.5,
+      "RotationProbability": 0.5,
+      "ReinsertionProbability": 0.5,
+      "CreateNumberOfMolecules": 8
+    }
+  ]
+}
