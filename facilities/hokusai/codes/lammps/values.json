@@ -47,5 +47,8 @@
     "limit_s": 3600,
     "run_timeout_s": 900,
     "source": "GPU/CPU MLMD benchmark 2026-11-29/30: cpu-layouts job (2 tasks x 56 cores, --exclusive, 3 cases x 3 slots in 39 min) and the stage-2 GPU matrix (4 cases in 11 min)"
-  }
+  },
+  "LAMMPS_BUILD_CORES": 14,
+  "LAMMPS_BUILD_JOBS": 14,
+  "LAMMPS_BUILD_WALLTIME": "01:00:00"
 }
