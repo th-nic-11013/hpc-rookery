@@ -146,21 +146,23 @@ For each package marked `__INSTALL__` in the plan, read its installer:
 cd ${TC}/scripts
 for p in <packages from the plan>; do
   f=$(ls stage*/install_$p.sh); echo "== $f"
-  grep -n -E '_ver=|_sha|_pkg=|download_pkg' $f
+  grep -n -E '_ver=|_sha|_pkg=|download_pkg|retrieve_package' $f
 done
 ```
 
 From that output take, per package, the **file name** and its **sha256**:
 
-- The name is the second argument of `download_pkg_from_cp2k_org`, with the
-  `${..._ver}` variables filled in from the same file.
+- The name is the second argument of `download_pkg_from_cp2k_org` — or, in
+  **2026.2 and later, `retrieve_package`** (the helper was renamed between
+  2025.2 and 2026.2; verlet's 2026.2 build hit exactly this and the old name
+  greps nothing). Both names pass through `${..._ver}` from the same file.
 - Some installers set values inside `if`/`case` branches. Take the branch for
   this machine: `linux-x86_64` for CMake on x86, `LIBINT_LMAX` 5 for libint
   (the default) unless another was requested.
 - Some installers fetch several files (COSMA also needs COSTA and Tiled-MM).
 - The file type and the checksum variable's name can differ between
   versions (`versions.md`), so grep for `_sha`, not `_sha256`.
-- An installer with no `download_pkg` line needs no tarball.
+- An installer with no `download_pkg`/`retrieve_package` line needs no tarball.
 
 Download from `https://www.cp2k.org/static/downloads/<file>` and **check the
 sha256 yourself**: an existing tarball is reused as it is. A small script
