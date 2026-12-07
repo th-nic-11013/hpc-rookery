@@ -11,21 +11,17 @@ def local_backend_runs_a_no_scheduler_plan():
     run backend. LocalBackend takes a JobSpec, renders a script with no
     squeue/#SBATCH header, runs it on this machine (background bash, a
     vq/lfq-like queue via queue_hook) and reports status like a scheduler.
-    The bench/layout scripts no longer hard-wire srun or $SLURM_JOB_ID: the
-    run id falls back to BENCH_RUN_ID or local-<epoch>, and the srun arm is
-    taken only inside a scheduler job."""
+    Rendered for no scheduler, the bench scripts name no Slurm id or header:
+    the run id is BENCH_RUN_ID or local-<epoch>."""
     from hpc_agent_core.compute.local import LocalBackend
     from hpc_agent_core.models import JobAttributes, JobSpec, ResourceSpec
 
-    sb = (ROOT / "hpc_codes" / "cp2k" / "bench_scripts" / "run_layouts.sh").read_text()
-    bj = (ROOT / "hpc_codes" / "cp2k" / "bench_scripts" / "bench_job.sh").read_text()
-    lm = (ROOT / "codes" / "lammps" / "mlmd" / "scripts" / "bench_mlmd.sh").read_text()
-    # the hard-wired id is gone from the path construction
-    assert "runs/${SLURM_JOB_ID" not in sb and "runs/${SLURM_JOB_ID}" not in bj, "hard-wired SLURM_JOB_ID still in a path"
-    assert "local-$(date +%s)" in sb and "local-$(date +%s)" in bj
-    assert "BENCH_RUN_ID" in sb and "BENCH_RUN_ID" in bj
-    # srun is not unconditional: the check is on the scheduler being there
-    assert 'command -v srun' in lm or '[ -n "${SLURM_JOB_ID:-}" ]' in lm, "bench_mlmd.sh still calls srun unconditionally"
+    from hpc_codes.cp2k import tools
+    rendered = tools.bench_scripts({**tools.pack_values("hokusai"), "CP2K_BENCH_LAUNCH": "mpirun -np {R}"},
+                                   dialect="none/local")
+    for name in ("run_layouts.sh", "bench_job.sh", "stage3_validate.sh"):
+        text = rendered[name]
+        assert "SLURM_JOB_ID" not in text and "#SBATCH" not in text and "BENCH_RUN_ID" in text, (name, text)
 
     # the backend itself: no scheduler, one local run
     spec = JobSpec(name="conformance-local",

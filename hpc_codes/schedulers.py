@@ -22,6 +22,8 @@ submits, and never installs anything.
 """
 from __future__ import annotations
 
+import re
+
 #: one row per scheduler dialect. The string fields are what the rendered
 #: bench/layout script reads; they are never computed from a live guess:
 #:   job_id_var  the variable the scheduler exports in the job
@@ -34,14 +36,17 @@ from __future__ import annotations
 #:   run_ask     how one run starts inside the job: a launcher template whose
 #:               {OPTS} is the score's option line and {R}/{T} are the
 #:               layout's ranks and threads ("" = run the binary itself)
+#:   node_opt    the launcher's multi-node flags in run_layouts.sh (optional;
+#:               elsewhere CP2K_BENCH_LAUNCH uses {N} and {RPN} itself)
 SCHEDULERS: dict = {
     "slurm": {
         "job_id_var": "SLURM_JOB_ID",
-        "id_setup": "RUN_ID=${SLURM_JOB_ID:-${BENCH_RUN_ID:-local-$(date +%s)}}",
+        "id_setup": "RUN_ID=${SLURM_JOB_ID:?run inside the Slurm job}",
         "run_dir": "${SLURM_JOB_ID:?run inside the Slurm job}",
         "job_path": "${SLURM_JOB_ID}",
         "dry_id": "SLURM_JOB_ID=${ID}",
         "run_ask": "srun {OPTS} --ntasks={R} --cpus-per-task={T}",
+        "node_opt": "--nodes=${BENCH_NODES} --ntasks-per-node=$(( R / BENCH_NODES ))",
         "facts_names": ("slurm", "sbatch", "slurm job"),
     },
     "pbs": {
@@ -87,14 +92,14 @@ SCHEDULERS: dict = {
         "job_path": "${BENCH_RUN_ID}",
         "dry_id": "BENCH_RUN_ID=${ID}",
         "run_ask": "",
-        "facts_names": ("none/local", "local", "none", ""),
+        "facts_names": ("none/local", "local", "none"),
     },
 }
 
 #: machine_probe's `scheduler.on_node` values in one place
 ON_NODE_TO_DIALECT = {
     "slurm": "slurm", "pbs": "pbs", "gridengine": "gridengine", "sge": "gridengine",
-    "pjm": "pjm", "lsf": "lsf", "bridge": "bridge",
+    "pjm": "pjm", "bridge": "bridge",
     "none/local": "none/local", "local": "none/local",
 }
 
@@ -132,7 +137,23 @@ def tokens(dialect: str) -> dict:
     this row (baseline slurm operands for slurm)."""
     row = names(dialect)
     return {"SCHED_ID_SETUP": row["id_setup"], "SCHED_RUN_DIR": row["run_dir"],
-            "SCHED_RUN_REF": row["job_path"], "SCHED_DRY_ID": row["dry_id"]}
+            "SCHED_RUN_REF": row["job_path"], "SCHED_DRY_ID": row["dry_id"],
+            "SCHED_NODE_OPT": row.get("node_opt", "")}
+
+
+def render(text: str, dialect: str, overrides: dict | None = None) -> str:
+    """A script template filled for one dialect: every [[SCHED_*]] token, and
+    no #SBATCH header where the scheduler is not Slurm. `overrides` (the pack
+    values) may pin a token, e.g. a facility's own job id variable."""
+    for key, value in tokens(dialect).items():
+        own = (overrides or {}).get(key)
+        if isinstance(own, str) and own and not own.startswith("{{"):
+            value = own
+        text = text.replace(f"[[{key}]]", value)
+    if dialect != "slurm":
+        text = "".join(line for line in text.splitlines(keepends=True)
+                       if not line.startswith(("#SBATCH", "#------ slurm option")))
+    return text
 
 
 def _norm(text: str) -> str:
@@ -145,8 +166,9 @@ def dialect_of(facts: dict | str | None = None, machine: dict | None = None) -> 
     `machine`: machine_probe's facts of the node the script runs on (its
     `scheduler.on_node` is what meets the job launcher, so it wins). `facts`:
     the facility's bundled facts (`scheduler` field: a name like "slurm" or a
-    block whose `type`/`submit` names the dialect). "none/local" when neither
-    says anything else — LocalBackend's arm, never a guessed srun.
+    block whose `type`/`submit` names the dialect). Only facts that say
+    "none" or "local" give "none/local": missing, malformed or unknown facts
+    raise UnknownScheduler, so a scheduled job never loses its launcher.
     """
     on_node = ((machine or {}).get("scheduler") or {}).get("on_node")
     if on_node is not None:
@@ -166,17 +188,21 @@ def dialect_of(facts: dict | str | None = None, machine: dict | None = None) -> 
             dflt = (first.get("name") or first.get("type")) if isinstance(first, dict) else first
         block = dflt
     if isinstance(block, dict):
-        head = " ".join(str(block.get(k) or "") for k in ("type", "submit", "submission", "name"))
-        block = head.strip() or None
-    if not block:
-        return "none/local"
+        block = " ".join(str(block.get(k) or "") for k in ("type", "submit", "submission", "name"))
+    if not isinstance(block, str) or not block.strip():
+        raise UnknownScheduler(
+            f"the facts name no scheduler ({block!r}): set \"scheduler\" in the facility's data facts "
+            "(\"none\" for a machine without one)")
     text = _norm(block)
+    if text in SCHEDULERS["none/local"]["facts_names"]:
+        return "none/local"
     if "bridge" in text and "slurm" in text:   # "TGCC Bridge over Slurm": the interface wins
         return "bridge"
-    # the longest matching alias wins, so "Altair Grid Engine" is gridengine
-    # even though "altair" also names PBS: the more specific name is the truth
-    hit = max(((len(alias), dialect) for dialect, row in SCHEDULERS.items()
-               for alias in row["facts_names"] if alias and alias in text),
+    # whole words only; the longest matching alias wins, so "Altair Grid Engine"
+    # is gridengine even though "altair" also names PBS
+    hit = max(((len(alias), dialect) for dialect, row in SCHEDULERS.items() if dialect != "none/local"
+               for alias in row["facts_names"]
+               if re.search(rf"(?<![a-z]){re.escape(alias)}(?![a-z])", text)),
               default=None, key=lambda pair: pair[0])
     if hit:
         return hit[1]

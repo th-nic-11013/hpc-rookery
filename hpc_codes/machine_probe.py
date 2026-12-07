@@ -125,7 +125,7 @@ if command -v ld >/dev/null 2>&1; then
   echo "M_BINUTILS=$(ld --version 2>/dev/null | head -n 1)"
 fi
 if command -v brew >/dev/null 2>&1; then echo "M_BREW_PATH=$(command -v brew)"; fi
-for t in sbatch squeue qsub bsub pjsub; do
+for t in sbatch squeue qsub qconf bsub pjsub; do
   if command -v "$t" >/dev/null 2>&1; then echo "M_SCHED_${t}=$(command -v $t)"; fi
 done
 echo "M_DONE=1"
@@ -138,7 +138,7 @@ KEYS = ("M_OS M_KERNEL M_ARCH M_OS_PRETTY M_CPU_MODEL M_CPU_FLAGS M_CPU_THREADS 
         "M_MPI_FLAVOUR M_MPI_KIND M_MPI_PMI M_MKLROOT M_BLAS M_NVCC_PATH M_NVCC_VERSION "
         "M_MODULE_CMD M_MODULE_AVAIL M_SPACK_PATH M_SPACK_INSTALLED M_CONDA_PATH M_CONDA_ENV "
         "M_UV_PATH M_CMAKE_PATH M_CMAKE_VERSION M_LD_PATH M_BINUTILS M_BREW_PATH "
-        "M_SCHED_sbatch M_SCHED_squeue M_SCHED_qsub M_SCHED_bsub M_SCHED_pjsub").split()
+        "M_SCHED_sbatch M_SCHED_squeue M_SCHED_qsub M_SCHED_qconf M_SCHED_bsub M_SCHED_pjsub").split()
 
 #: the CPU flags that decide a build route (kept even when the full list is long)
 FLAG_EXTRA = ("avx512f", "avx512fp16", "sve", "sve2", "neon", "amx_tile")
@@ -173,6 +173,8 @@ def parse(lines: list[str]) -> dict:
     on_node = ("slurm" if s("M_SCHED_sbatch") else
                "pjm" if s("M_SCHED_pjsub") else
                "lsf" if s("M_SCHED_bsub") else
+               # Grid Engine has qsub too; qconf is its own
+               "gridengine" if s("M_SCHED_qsub") and s("M_SCHED_qconf") else
                "pbs" if s("M_SCHED_qsub") else
                "none/local")
     return {
@@ -208,7 +210,7 @@ def parse(lines: list[str]) -> dict:
             "binutils": s("M_BINUTILS"),
             "brew": s("M_BREW_PATH"),
         },
-        "scheduler": {"slurm": bool(s("M_SCHED_sbatch")), "pbs": bool(s("M_SCHED_qsub")),
+        "scheduler": {"slurm": bool(s("M_SCHED_sbatch")), "pbs": on_node == "pbs",
                       "pjm": bool(s("M_SCHED_pjsub")), "lsf": bool(s("M_SCHED_bsub")),
                       "on_node": on_node},
     }

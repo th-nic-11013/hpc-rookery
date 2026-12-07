@@ -303,13 +303,13 @@ def _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, l
     # facility's own facts) and travels with the job as BENCH_RUN: how one
     # run starts. bench_mlmd.sh never guesses from `command -v srun` again.
     from hpc_codes import schedulers
-    try:
-        dialect = schedulers.dialect_of(facts=config.load_facts(facility))
-    except (OSError, ValueError, KeyError):
-        dialect = schedulers.dialect_of(facts=None)
-    one_run = schedulers.run_ask(dialect, opts=srun_opts)
+    dialect = schedulers.dialect_of(facts=config.load_facts(facility))
+    # srun's options mean nothing to mpiexec or ccc_mprun: elsewhere the pack
+    # names its own (<CODE>_BENCH mpi_opts / gpu_mpi_opts), or none
+    opts = srun_opts if dialect == "slurm" else str(bench.get("gpu_mpi_opts" if on_gpu else "mpi_opts") or "")
+    one_run = schedulers.run_ask(dialect, opts=opts)
     env = {"LMP": exe, "LAYOUTS": " ".join(layouts), "BENCH_LIMIT_S": str(limit),
-           "RUN_TIMEOUT": str(run_timeout), "SRUN_OPTS": srun_opts,
+           "RUN_TIMEOUT": str(run_timeout), **({"SRUN_OPTS": opts} if dialect == "slurm" else {}),
            "BENCH_SCHED": str(dialect), **({"BENCH_RUN": one_run} if one_run else {}),
            **{k: v for k, v in (vals.get(f"{prefix}_LAUNCH") or {}).get("environment", {}).items()
               if k not in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")}}

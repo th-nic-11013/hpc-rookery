@@ -24,7 +24,7 @@ BENCH=${BENCH:?export BENCH (the benchmark folder) in the job script}
 # Job id: the scheduler's own name for it, always (data: schedulers.py row).
 # Usual rows the table knows: Slurm's own id, PBS's, Grid Engine's JOB_ID,
 # PJM's, Bridge's, or BENCH_RUN_ID (local run, fallback local-$(date +%s)).
-STAGEDIR=${BENCH}/runs/[[SCHED_RUN_DIR]]/${STAGE:?set STAGE first}
+STAGEDIR=${BENCH}/runs/${SLURM_JOB_ID:?run inside the Slurm job}/${STAGE:?set STAGE first}
 PY="/usr/bin/python3.12 -I ${BENCH}/parse_bench.py --cores=112"
 BENCH_LAUNCH='srun --mpi=pmix --ntasks={R} --cpus-per-task={T} {NODEOPT} --cpu-bind=verbose,cores --distribution=block:block'
 mkdir -p "${STAGEDIR}"

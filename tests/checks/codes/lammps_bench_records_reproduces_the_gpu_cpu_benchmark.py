@@ -44,6 +44,7 @@ def _bench(tmp: pathlib.Path, fixture: pathlib.Path, cases, layouts, gpu: bool) 
         (d / "cases" / c / "in.lmp").write_text("# stub\n")
     env = {"PATH": f"{stubs}:/usr/bin:/bin", "LMP": str(stubs / "lmp"), "LAYOUTS": " ".join(layouts),
            "BENCH_LIMIT_S": "3600", "RUN_TIMEOUT": "900", "FIXTURE": str(fixture),
+           "BENCH_SCHED": "slurm", "BENCH_RUN": "srun --mpi=pmix --ntasks={R} --cpus-per-task={T}",
            **({"GPU_FIXTURE": "1"} if gpu else {})}
     p = subprocess.run(["bash", str(SCRIPT)], cwd=d, env=env, capture_output=True, text=True, timeout=120)
     assert p.returncode == 0, (p.stdout[-2000:], p.stderr[-2000:])

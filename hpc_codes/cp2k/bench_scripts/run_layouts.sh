@@ -54,7 +54,7 @@ run_layout() {
     local nodeopt=""
     if [ "${BENCH_NODES:-1}" -gt 1 ]; then
         [ $(( R % BENCH_NODES )) -eq 0 ] || { echo "=== ${R} ranks do not divide over ${BENCH_NODES} nodes"; return 1; }
-        nodeopt="--nodes=${BENCH_NODES} --ntasks-per-node=$(( R / BENCH_NODES ))"
+        nodeopt="[[SCHED_NODE_OPT]]"
     fi
 
     local N=${BENCH_NODES:-1} launch=${BENCH_LAUNCH}

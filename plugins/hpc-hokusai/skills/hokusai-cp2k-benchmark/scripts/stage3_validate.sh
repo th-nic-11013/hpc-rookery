@@ -13,7 +13,7 @@ if [ "${INP}" = "none" ]; then
     exit 0
 fi
 
-S2=${BENCH}/runs/[[SCHED_RUN_DIR]]/stage2
+S2=${BENCH}/runs/${SLURM_JOB_ID:?run inside the Slurm job}/stage2
 LAYOUTS=$(${PY} --pick ${VALIDATE_PICK:-3} "${S2}") || stage_fail "no usable layout in ${S2}"
 echo "=== layouts picked from stage 2, best first: ${LAYOUTS}"
 set -- ${LAYOUTS}

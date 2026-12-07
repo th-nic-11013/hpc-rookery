@@ -78,6 +78,7 @@ sys.path.insert(0, str(ROOT))
 import hpc_mcp  # noqa: E402,F401 -- import registers every facility
 from hpc_agent_core import config as _config  # noqa: E402
 from facilities import PATH_ENV  # noqa: E402
+from hpc_codes import schedulers  # noqa: E402
 sys.path.insert(1, str(ROOT / "scripts"))
 # where users install and clone this code from: one setting, in render_plugins.py (G34)
 from render_plugins import INSTALL_REF, INSTALL_SOURCE, REPO_GIT_URL  # noqa: E402
@@ -175,6 +176,10 @@ def render_supporting_file(source: Path, fac: dict, values: dict | None = None) 
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return data
+    if "[[SCHED_" in text:
+        # the scheduler tokens of the bench scripts, as cp2k_bench_input fills them
+        dialect = schedulers.dialect_of(facts=_config.load_facts(fac["slug"]))
+        text = schedulers.render(text, dialect, values)
     return substitute_values(substitute_scalars(text, fac), values).encode("utf-8")
 
 

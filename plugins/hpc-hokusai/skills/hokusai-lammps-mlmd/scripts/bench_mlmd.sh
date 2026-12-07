@@ -15,7 +15,8 @@
 #   BENCH_LIMIT_S  the job's walltime in s: a layout slot that could not
 #                  finish in what is left is not started
 #   RUN_TIMEOUT    s per run (a slot of copies counts once)
-#   SRUN_OPTS      srun options for each run (CPU: --exact, so copies share the node)
+#   BENCH_SCHED    the facility's scheduler (slurm, pbs, ..., none/local)
+#   BENCH_RUN      the launcher for one run, with {R} and {T}; unset for none/local
 #   CASES          optional: the case folders to run (default every cases/*/)
 #
 # Writes runs/<layout>/<case>/[<copy>/]log.lammps and bench.tsv, one row per
@@ -29,21 +30,17 @@ START=$(date +%s)
 : "${LMP:?set LMP, the lmp binary}" "${LAYOUTS:?set LAYOUTS, e.g. 1x56 1x28 2x1x56}"
 LIMIT=${BENCH_LIMIT_S:-3600}
 RUN_TIMEOUT=${RUN_TIMEOUT:-900}
-SRUN_OPTS=${SRUN_OPTS:---mpi=pmix --cpu-bind=cores --exact}
-# How one run starts is data (T8c): launch_plan sets BENCH_RUN and
-# BENCH_SCHED (the facility's scheduler row, hpc_codes/schedulers.py) in the
-# job's environment. BENCH_RUN is the row's launcher template, its {R} and {T}
-# per layout (see run_one); BENCH_SCHED=none/local means no launcher at all.
-# An older plan sets neither and the job only exports its own id: take that
-# row's launcher line then. Never a PATH probe for the launcher.
+# How one run starts is data: launch_plan sets BENCH_SCHED (the facility's
+# scheduler row, hpc_codes/schedulers.py) and BENCH_RUN, that row's launcher
+# with {R} and {T} per layout. Only BENCH_SCHED=none/local runs the binary
+# itself; nothing is guessed from the job's environment or PATH.
 if [ -n "${BENCH_RUN:-}" ]; then
     RUN="${BENCH_RUN}"
 elif [ "${BENCH_SCHED:-}" = "none/local" ]; then
     RUN=""
-elif [ -n "${SLURM_JOB_ID:-}" ]; then
-    RUN="srun ${SRUN_OPTS} --ntasks={R} --cpus-per-task={T}"
 else
-    RUN=""
+    echo "no launcher: run this with launch_plan's environment (BENCH_SCHED, BENCH_RUN), or set BENCH_SCHED=none/local on a machine without a scheduler" >&2
+    exit 2
 fi
 [ -d cases ] || { echo "no cases/ folder here ($(pwd))" >&2; exit 2; }
 CASES=${CASES:-$(cd cases && ls -d -- */ 2>/dev/null | tr -d /)}
@@ -52,7 +49,7 @@ TSV=bench.tsv
 [ -f "$TSV" ] || printf 'case\tlayout\tcopy\tcopies\tranks\tthreads\tstatus\tloop_s\tsteps\ts_per_step\tnatoms\tgpu_mem_mib\n' > "$TSV"
 GPU=0
 command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1 && GPU=1
-echo "=== $(date) job ${SLURM_JOB_ID:-none} on $(hostname): cases ${CASES//$'\n'/ }; layouts ${LAYOUTS}; gpu ${GPU}"
+echo "=== $(date) scheduler ${BENCH_SCHED:-?} on $(hostname): cases ${CASES//$'\n'/ }; layouts ${LAYOUTS}; gpu ${GPU}"
 
 run_one() {  # run_one <dir> <case> <layout> <copy> <copies> <ranks> <threads>
     local d=$1 c=$2 lay=$3 copy=$4 n=$5 R=$6 T=$7 ec=0 mem="" sampler="" status loop steps natoms sps

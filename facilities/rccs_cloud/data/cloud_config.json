@@ -1,5 +1,6 @@
 {
   "cluster": "rccs_cloud",
+  "scheduler": "slurm",
   "login_host": "login.cloud.r-ccs.riken.jp",
   "character": "Heterogeneous research testbed. ~20 partition families covering CPU-only, NVIDIA GPU, AMD GPU, and Intel GPU hardware. Pick the partition for the hardware you intend to use; modules, GPU flags, and even the OS are partition-specific.",
   "notes": [
