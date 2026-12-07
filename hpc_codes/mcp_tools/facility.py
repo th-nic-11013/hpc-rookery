@@ -7,6 +7,7 @@ Facility checks before a code is installed or benchmarked. Read-only: one
 command on the login node that changes nothing, and local files.
 """
 from hpc_codes import probe
+from hpc_codes import machine_probe as machine_probe_mod
 from hpc_codes.mcp_tools import _tool
 
 
@@ -44,3 +45,37 @@ def facility_probe(facility: str, code: str = "cp2k") -> dict:
             "cp2k"; a facility without that pack is probed with python3.
     """
     return probe.probe(facility, code)
+
+
+@_tool
+def machine_probe(facility: str) -> dict:
+    """One read-only scan of the facility's login node: the hardware,
+    toolchain and scheduler facts, as facts JSON. Nothing is written,
+    nothing is installed, no permission step needed — call this freely.
+
+    This is the same scan facility_probe() embeds ("extend facility_probe
+    rather than fork it"), alone and on request.
+
+    Returns {"facility", "node" ("login" or "local"),
+             "machine": {"arch", "os", "os_pretty", "kernel",
+                 "cpu": {model, flags, interesting_flags {avx512f, avx512fp16,
+                     sve, sve2, neon, amx_tile, avx512, sve},
+                     cores, threads, numa_nodes},
+                 "memory_mb", "disk_free_mb", "glibc", "gpus": [{model,
+                     memory_mb, driver}], "gpu_cuda",
+                 "toolchain": {cc: {path, version}, fc: {path, version},
+                     mpi: {path, version, flavour, kind, pmi},
+                     blas: {path, mklroot}, nvcc: {path, version},
+                     module_cmd, module_avail, spack: {path, installed},
+                     conda: {path, env}, uv, cmake: {path, version}, ld,
+                     binutils, brew},
+                 "scheduler": {"slurm", "pbs", "pjm", "lsf",
+                     "on_node": "slurm" | "pbs" | "pjm" | "lsf" | "none/local"}}}.
+
+    Missing facts are null (exactly what the scan could not see) — never
+    an error, so the machine reports honestly even when partly bare.
+
+    Args:
+        facility: Facility slug, e.g. "hokusai". See get_facilities().
+    """
+    return machine_probe_mod.probe(facility)

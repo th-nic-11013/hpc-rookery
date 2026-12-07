@@ -13,7 +13,7 @@ import shlex
 
 from hpc_agent_core import config, submit_guard
 from hpc_agent_core.middleware import run_command
-from hpc_codes import packs
+from hpc_codes import packs, machine_probe
 
 #: the oldest remote Python the helper scripts and tools are kept working on
 MIN_PYTHON = (3, 10)
@@ -73,8 +73,9 @@ def probe(facility: str, code: str = "cp2k") -> dict:
             + 'if command -v curl >/dev/null 2>&1; then '
             f'c=$(curl -sS -m {INTERNET_TIMEOUT_S} -o /dev/null -w "%{{http_code}}" '
             f'{shlex.quote(INTERNET_URL)} 2>/dev/null); echo "NET_CODE=${{c:-000}}"; '
-            'else echo NET_CODE=nocurl; fi; true')
-    out = run_command(fac.slug, f"( {body} ) </dev/null 2>&1", timeout=60)
+            'else echo NET_CODE=nocurl; fi; '
+            + machine_probe.scan_lines())
+    out = run_command(fac.slug, f"( {body} ) </dev/null 2>&1", timeout=120)
     lines = out.splitlines()
     code_line = next((l.split("=", 1)[1].strip() for l in lines if l.startswith("NET_CODE=")), "")
     http = code_line if re.fullmatch(r"\d{3}", code_line) else None
@@ -90,4 +91,5 @@ def probe(facility: str, code: str = "cp2k") -> dict:
         "launcher": launcher,
         "bench_launcher": vals.get(f"{prefix}_BENCH_LAUNCH"),
         "pack": bool(vals),
+        "machine": {"node": "login", **machine_probe.parse(lines)},
     }

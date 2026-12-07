@@ -19,7 +19,8 @@ CODES_TOOLS = ['campaign_status', 'cp2k_bench_dryrun', 'cp2k_bench_input', 'cp2k
                'cp2k_check_build', 'cp2k_check_input', 'cp2k_kinds', 'cp2k_record_from_run',
                'mace_check_build',
                'launch_plan', 'records_append', 'records_check', 'records_query',
-               'records_summarise_timings', 'facility_probe', 'lammps_bench_records', 'env_check', 'env_install']
+               'records_summarise_timings', 'facility_probe', 'machine_probe', 'lammps_bench_records',
+               'env_check', 'env_install']
 DOCS_TOOLS = ['list_doc_sections', 'read_doc_section', 'search_docs']
 
 
