@@ -323,19 +323,42 @@ def kinds(facility: str, elements: list[str], basis: str | None = None,
     return {"build_id": build["build_id"], "data_dir": build["data_dir"], **result}
 
 
-def bench_scripts(vals: dict) -> dict[str, str]:
+def bench_scripts(vals: dict, machine: dict | None = None, dialect: str | None = None) -> dict[str, str]:
     """The benchmark scripts rendered with a facility's pack values: every
     {{NAME}} filled, parse_bench.py as it is. Refuses a value that would
-    break the scripts' quoting or a token left unfilled."""
+    break the scripts' quoting or a token left unfilled.
+
+    The scheduler arm is data (T8c): `dialect` comes from the facility facts
+    or machine_probe (schedulers.dialect_of), never a `command -v srun` /
+    `$SLURM_JOB_ID` guess in the script. [[SCHED_*]] tokens are filled from
+    that row; the pack values may override any of them (a facility whose
+    Bridge job id variable is named otherwise). Every {{NAME}} is filled from
+    the pack values as before.
+    """
+    from hpc_codes import schedulers
     launch = str(vals.get("CP2K_BENCH_LAUNCH") or "")
     if not launch.strip() or "'" in launch:
         raise ValueError("the pack value CP2K_BENCH_LAUNCH must be a launcher line without a single "
                          f"quote, e.g. srun --ntasks={{R}} --cpus-per-task={{T}} ...: {launch!r}")
+    if dialect is None:
+        dialect = vals.get("SCHED")
+    if dialect is None and machine is not None:
+        dialect = schedulers.dialect_of(machine=machine)
+    if dialect is None:
+        dialect = schedulers.dialect_of(facts=None)
+    sched = dict(schedulers.tokens(str(dialect)))
+    sched.setdefault("SCHED_JOB_REF", sched.get("SCHED_RUN_REF", ""))
+    for k in list(sched):
+        if isinstance(vals.get(k), str) and vals[k] and not vals[k].startswith("{{"):
+            sched[k] = vals[k]      # pack value wins: a facility pins its own id variable
     out = {}
     for name in BENCH_SCRIPT_NAMES:
+        text = (BENCH_SCRIPTS / name).read_text()
+        for key, value in sched.items():
+            text = text.replace(f"[[{key}]]", value)
         text = re.sub(r"\{\{(\w+)\}\}", lambda m: str(vals[m[1]]) if m[1] in vals and not isinstance(
-            vals[m[1]], (dict, list)) else m[0], (BENCH_SCRIPTS / name).read_text())
-        left = sorted(set(re.findall(r"\{\{\w+\}\}", text)))
+            vals[m[1]], (dict, list)) else m[0], text)
+        left = sorted(set(re.findall(r"\{\{\w+\}\}|\[\[SCHED_\w+\]\]", text)))
         if left:
             raise ValueError(f"{name}: the pack values have nothing for {left}")
         out[name] = text
@@ -350,7 +373,13 @@ def bench_input(facility: str, xyz_path: str, name: str, out_dir: str,
                 overwrite: bool = False, scripts: bool = False) -> dict:
     vals = pack_values(facility)
     config.require_facility_configuration(facility)
-    rendered = bench_scripts(vals) if scripts else {}
+    # T8c: the scheduler arm is the facility's own facts (data), never a guess
+    from hpc_codes import schedulers
+    try:
+        dialect = schedulers.dialect_of(facts=config.load_facts(facility))
+    except (OSError, ValueError, KeyError):
+        dialect = schedulers.dialect_of(facts=None)
+    rendered = bench_scripts(vals, dialect=dialect) if scripts else {}
     src = Path(xyz_path).expanduser()
     if not src.is_file():
         raise ValueError(f"{src} is not a file on this machine. For a file on a "

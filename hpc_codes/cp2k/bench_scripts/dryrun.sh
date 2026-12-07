@@ -45,7 +45,7 @@ export PATH=${SCR}/bin:${PATH}
 # a real srun (or launcher) must never run from here: on the front end it would try to start a job
 [ "$(command -v srun)" = "${SCR}/bin/srun" ] || { echo "stub srun is not first on PATH, abort"; exit 9; }
 [ "$(command -v "${LAUNCHER}")" = "${SCR}/bin/${LAUNCHER}" ] || { echo "stub ${LAUNCHER} is not first on PATH, abort"; exit 9; }
-export BENCH=${SCR}/bench SLURM_JOB_ID=${ID} BENCH_START=$(date +%s) BENCH_LIMIT_S=${BENCH_LIMIT_S:-3180}
+export BENCH=${SCR}/bench [[SCHED_DRY_ID]] BENCH_START=$(date +%s) BENCH_LIMIT_S=${BENCH_LIMIT_S:-3180}
 
 if [ -n "${JOB:-}" ]; then
     export SLURM_SUBMIT_DIR=${BENCH} SLURM_JOB_NUM_NODES=${DRY_NODES:-4} SLURM_JOB_NODELIST=stub[1-${DRY_NODES:-4}]

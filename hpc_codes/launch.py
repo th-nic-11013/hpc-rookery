@@ -299,8 +299,18 @@ def _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, l
         raise ValueError(f"{prefix}_EXE names no binary for build {build['build_id']}: add it to "
                          f"facilities/{facility}/codes/{code}/values.json")
     limit, run_timeout = int(bench.get("limit_s", 3600)), int(bench.get("run_timeout_s", 900))
+    # T8c: the scheduler choice is data (hpc_codes/schedulers.py, from the
+    # facility's own facts) and travels with the job as BENCH_RUN: how one
+    # run starts. bench_mlmd.sh never guesses from `command -v srun` again.
+    from hpc_codes import schedulers
+    try:
+        dialect = schedulers.dialect_of(facts=config.load_facts(facility))
+    except (OSError, ValueError, KeyError):
+        dialect = schedulers.dialect_of(facts=None)
+    one_run = schedulers.run_ask(dialect, opts=srun_opts)
     env = {"LMP": exe, "LAYOUTS": " ".join(layouts), "BENCH_LIMIT_S": str(limit),
            "RUN_TIMEOUT": str(run_timeout), "SRUN_OPTS": srun_opts,
+           "BENCH_SCHED": str(dialect), **({"BENCH_RUN": one_run} if one_run else {}),
            **{k: v for k, v in (vals.get(f"{prefix}_LAUNCH") or {}).get("environment", {}).items()
               if k not in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")}}
     resources = {"node_count": 1, "processes_per_node": procs, "cpu_cores_per_process": threads,

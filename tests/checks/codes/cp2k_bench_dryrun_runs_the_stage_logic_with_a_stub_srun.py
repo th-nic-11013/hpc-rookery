@@ -20,13 +20,13 @@ def cp2k_bench_dryrun_runs_the_stage_logic_with_a_stub_srun():
     root = ROOT
     ref = root / "tests" / "fixtures" / "cp2k_bench" / "stage1" / "H2O-32_8x14_r1" / "cp2k.out"
     values = {**tools.pack_values("hokusai"), "CP2K_PYTHON": sys.executable}
+    rendered = tools.bench_scripts(values, dialect="slurm")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         bench = tmp / "bench dir"     # a space: every path must be quoted
         (bench / "inputs").mkdir(parents=True)
         for f in (root / "codes" / "cp2k" / "benchmark" / "scripts").iterdir():
-            text = re.sub(r"\{\{(\w+)\}\}", lambda m: str(values[m[1]]), f.read_text())
-            (bench / f.name).write_text(text)
+            (bench / f.name).write_text(rendered.get(f.name, f.read_text()))
         for name in ("smoke.inp", "scan.inp", "big.inp"):
             (bench / "inputs" / name).write_text("&GLOBAL\n&END\n")
         before = sorted(p.relative_to(bench) for p in bench.rglob("*"))

@@ -45,9 +45,11 @@ done
 
 source "${CP2K_ENV}"
 command -v cp2k.psmp > /dev/null || { echo "cp2k.psmp not on PATH after ${CP2K_ENV}"; exit 1; }
-# The run id: the scheduler's job when there is one, else "local-<epoch>"
-# (LocalBackend, no scheduler; T5).
-RUN_ID=${SLURM_JOB_ID:-${BENCH_RUN_ID:-local-$(date +%s)}}
+# The run id: the scheduler's job when there is one, else BENCH_RUN_ID or
+# local-$(date +%s) on a no-scheduler machine (LocalBackend) — filled from
+# the facility's scheduler row (hpc_codes/schedulers.py) by cp2k_bench_input,
+# never guessed here.
+[[SCHED_ID_SETUP]]
 export BENCH_RUN_ID="${RUN_ID}"
 echo "=== $(date) job ${RUN_ID} on $(hostname)"; lscpu | grep -E "^NUMA node[0-9]"
 
