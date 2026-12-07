@@ -53,7 +53,10 @@ beside this skill:
 2. `mtt train options-f32.yaml -o <name>-f32.pt` with `SINGLE_HEAD_MODEL`
    replaced and a small `dummy_dataset.xyz` (any extxyz with `energy`)
    in the folder: 0 epochs, it only exports. Float32 is enough for MD and
-   ~1.7x faster than float64.
+   ~1.7x faster than float64. With mace-torch ≥ 0.3.15 (metatrain 2026.4.1
+   pins < 0.3.15) run `python mtt_mace_compat.py train options-f32.yaml -o <name>-f32.pt`
+   instead: plain `mtt` stops with `'Namespace' object has no attribute
+   'lr_params_factors'`.
 3. `python check_export.py --frames <labels>.extxyz --ref <model>.predictions.json --pt <name>-f32.pt --single <name>-default.model`:
    compares with the model's own float64 predictions (from
    `hokusai-mace-eval`'s `predict.py`) on 3 frames. A float32 export

@@ -44,6 +44,8 @@ flags that follow from them, are in `facility.md`. Typical shape:
   symlink (the toolchain records absolute paths).
 - Give each version its own folder. Never unpack over an existing build.
 - Reading files, `--dry-run` and downloads are fine on the login node.
+  On a workstation with no scheduler (verlet: vq), the same split holds:
+  compiling and tests are vq jobs, never plain commands in a shell.
   Compiling and running CP2K happen in a job, and every job needs the
   user's go-ahead with the cost stated.
 
@@ -146,21 +148,28 @@ For each package marked `__INSTALL__` in the plan, read its installer:
 cd ${TC}/scripts
 for p in <packages from the plan>; do
   f=$(ls stage*/install_$p.sh); echo "== $f"
-  grep -n -E '_ver=|_sha|_pkg=|download_pkg' $f
+  grep -n -E '_ver=|_sha|_pkg=|download_pkg|retrieve_package' $f
 done
 ```
 
 From that output take, per package, the **file name** and its **sha256**:
 
-- The name is the second argument of `download_pkg_from_cp2k_org`, with the
-  `${..._ver}` variables filled in from the same file.
+- The name is the second argument of `download_pkg_from_cp2k_org` (2026.2:
+  of `retrieve_package`, which wraps it), with the `${..._ver}` variables
+  filled in from the same file.
 - Some installers set values inside `if`/`case` branches. Take the branch for
   this machine: `linux-x86_64` for CMake on x86, `LIBINT_LMAX` 5 for libint
   (the default) unless another was requested.
 - Some installers fetch several files (COSMA also needs COSTA and Tiled-MM).
 - The file type and the checksum variable's name can differ between
   versions (`versions.md`), so grep for `_sha`, not `_sha256`.
-- An installer with no `download_pkg` line needs no tarball.
+- An installer with neither a `download_pkg` nor a `retrieve_package` line
+  needs no tarball.
+
+From 2026.2, `retrieve_package` checks the sha256 of a tarball already in
+`${TC}/build/` and downloads it again when it is wrong, so on a machine where
+the build job has internet (a workstation such as verlet) the job may fetch
+its own tarballs; the pre-download is then optional.
 
 Download from `https://www.cp2k.org/static/downloads/<file>` and **check the
 sha256 yourself**: an existing tarball is reused as it is. A small script
@@ -284,6 +293,7 @@ Read the end of the job log, then the package's own log in
 | `Unknown flag: --with-...` | that option does not exist in this version; see `./install_cp2k_toolchain.sh --help` |
 | `build_cp2k.sh: No such file` | this is case B or C, not A (step 2) |
 | `libcp2k.so...` or `libmkl_...so` not found when running | the run-time environment (step 8) |
+| `/usr/lib/.../libblas.so: undefined reference to 'gotoblas'` at the link of the `.psmp` binaries | a system BLAS mixed in through a toolchain package's pkg-config file (2026.2 with OpenBLAS: `scalapack.pc` requires `lapack blas`); fix the `.pc` and delete `${CP2K_ROOT}/build`, see `versions.md` |
 
 Fix the cause and resubmit once; the toolchain skips packages that already
 installed, so a rerun is much shorter. A failure that is in neither table:

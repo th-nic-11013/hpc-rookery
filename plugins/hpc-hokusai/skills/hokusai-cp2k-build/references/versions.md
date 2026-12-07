@@ -30,6 +30,26 @@ Other package versions seen:
 - 2025.2: libint 2.6.0, ELPA 2024.05.001.
 - 2024.3: libint 2.6.0, libxc 6.2.2, ELPA 2024.03.001, COSMA 2.6.6, GSL
   2.7, spglib 2.3.1, CMake 3.30.0, OpenBLAS 0.3.27.
+- 2026.2 (verlet dry run and build, 2026-12-05): CMake 4.3.0, OpenBLAS 0.3.33,
+  FFTW 3.3.11, Eigen 5.0.1, libint 2.13.1 (lmax 5), libxc 7.0.0, libxsmm
+  2.0.0, libxs 1.0.0, COSMA 2.8.4 (+ COSTA/Tiled-MM 2.3.2), ScaLAPACK 2.2.3,
+  ELPA 2026.02.002, DBCSR 2.10.0, PLUMED 2.10.1, GSL 2.8, spglib 2.7.0,
+  libvori 220621, tblite 0.6.0. Its installers fetch through
+  `retrieve_package` (checks the sha256 of a tarball already in `build/` and
+  re-downloads a wrong one), not a direct `download_pkg_from_cp2k_org` call.
+
+**2026.2 with `--math-mode=openblas` (no MKL) on a host that also has the
+distribution's OpenBLAS** (Ubuntu `libopenblas0-pthread`, which provides
+`libblas.so`/`liblapack.so` and `blas.pc`/`lapack.pc`): the toolchain's
+ScaLAPACK 2.2.3 installs a `scalapack.pc` with `Requires: mpi lapack blas`
+(and a broken `libdir=/lib`). CP2K's CMake reads it, pkg-config resolves
+`blas`/`lapack` to the system OpenBLAS, and the link of every `.psmp`
+binary fails with `libblas.so: undefined reference to 'gotoblas'` (two
+OpenBLAS builds mixed). Fix (verlet, after the toolchain, before
+`build_cp2k.sh`): set `Requires: mpi`, `libdir=${prefix}/lib`, `Libs:
+-L${libdir} -lscalapack` in `install/scalapack-*/lib/pkgconfig/scalapack.pc`
+and delete `${CP2K_ROOT}/build` (the CMake cache keeps the old result).
+CP2K still finds BLAS/LAPACK itself (the toolchain's `openblas.pc`).
 
 ## Source tarballs
 
