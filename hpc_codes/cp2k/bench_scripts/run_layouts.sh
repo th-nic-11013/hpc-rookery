@@ -4,7 +4,7 @@
 # BENCH_LIMIT_S (the job's --time in seconds); from the stage script: STAGE.
 #
 #   run_layout <input.inp> <ranks> <threads> <rep> <timeout_s>
-# Runs one CP2K step in ${BENCH}/runs/${SLURM_JOB_ID}/${STAGE}/<input>_<R>x<T>_r<rep>/
+# Runs one CP2K step in ${BENCH}/runs/${RUN_ID}/${STAGE}/<input>_<R>x<T>_r<rep>/
 # and appends "input ranks threads rep exit wall_s" to status.tsv in the stage folder.
 # Returns 0 only if the launcher exited 0 and cp2k.out has PROGRAM ENDED. 124: the
 # timeout killed it. 125: not started, because the job had too little time left for it.
@@ -18,7 +18,12 @@
 # Ends the stage with exit 1; the job script then stops before the next stage.
 
 BENCH=${BENCH:?export BENCH (the benchmark folder) in the job script}
-STAGEDIR=${BENCH}/runs/${SLURM_JOB_ID:?run inside the Slurm job}/${STAGE:?set STAGE first}
+# Job id column: the scheduler's own when there is one (Slurm, PBS via $PBS_JOBID
+# passed through, etc.), else "local-<epoch>" — the local/no-scheduler backend
+# runs the same script, and there is no srun$SLURM_JOB_ID to wait on here (the
+# T5 fix for verlet/Spark/workstations).
+RUN_ID=${SLURM_JOB_ID:-${BENCH_RUN_ID:-local-$(date +%s)}}
+STAGEDIR=${BENCH}/runs/${RUN_ID:?set STAGE first}/${STAGE:?set STAGE first}
 PY="{{CP2K_PYTHON}} -I ${BENCH}/parse_bench.py --cores={{CP2K_CORES_PER_NODE}}"
 BENCH_LAUNCH='{{CP2K_BENCH_LAUNCH}}'
 mkdir -p "${STAGEDIR}"

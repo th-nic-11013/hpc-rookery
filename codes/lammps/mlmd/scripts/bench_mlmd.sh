@@ -30,6 +30,14 @@ START=$(date +%s)
 LIMIT=${BENCH_LIMIT_S:-3600}
 RUN_TIMEOUT=${RUN_TIMEOUT:-900}
 SRUN_OPTS=${SRUN_OPTS:---mpi=pmix --cpu-bind=cores --exact}
+# srun exists only inside a scheduler job. On a no-scheduler machine
+# (LocalBackend: verlet, Spark, a workstation) RUN is just the lmp binary,
+# so the run_one line needs no srun and no srun-shaped flags (T5).
+if [ -n "${SLURM_JOB_ID:-}" ] && command -v srun >/dev/null 2>&1; then
+    RUN="srun ${SRUN_OPTS} --ntasks=\$R --cpus-per-task=\$T"
+else
+    RUN=""
+fi
 [ -d cases ] || { echo "no cases/ folder here ($(pwd))" >&2; exit 2; }
 CASES=${CASES:-$(cd cases && ls -d -- */ 2>/dev/null | tr -d /)}
 [ -n "${CASES}" ] || { echo "cases/ has no case folders" >&2; exit 2; }
@@ -47,8 +55,7 @@ run_one() {  # run_one <dir> <case> <layout> <copy> <copies> <ranks> <threads>
         sampler=$!
     fi
     ( cd "$d" && OMP_NUM_THREADS=$T MKL_NUM_THREADS=$T timeout "$RUN_TIMEOUT" \
-        srun ${SRUN_OPTS} --ntasks="$R" --cpus-per-task="$T" "$LMP" -in in.lmp -log log.lammps \
-        -screen none 2> srun.err ) || ec=$?
+        ${RUN} "$LMP" -in in.lmp -log log.lammps -screen none 2> srun.err ) || ec=$?
     if [ -n "$sampler" ]; then
         kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
         mem=$(sort -n "$d/gpumem.txt" 2>/dev/null | tail -1)
