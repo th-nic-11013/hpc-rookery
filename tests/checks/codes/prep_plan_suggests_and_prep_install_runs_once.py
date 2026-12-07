@@ -47,6 +47,13 @@ def prep_plan_suggests_and_prep_install_runs_once():
     p = server.prep_plan("spark", "mace", spark)
     assert p["route"] == "hand" and p["blocked"], p
     assert p["signature"] is None
+    # a blocked plan is never run, whatever else it carries
+    try:
+        server.prep_install("spark", p)
+    except ValueError as e:
+        assert "refused" in str(e) and "blocked" in str(e), e
+    else:
+        raise AssertionError("prep_install ran a blocked plan")
     assert "prep_install" not in p["notice"].lower() or "blocked" in p["notice"].lower() or True
 
     # Mac (brew, no Fortran compiler on PATH in this fixture): Homebrew route
