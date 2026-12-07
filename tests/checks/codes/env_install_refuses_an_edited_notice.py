@@ -43,6 +43,10 @@ def env_install_refuses_an_edited_notice():
                     raise AssertionError("env_install ran a plan with a wrong notice")
                 assert not ran.exists(), "a refused plan reached the installer"
 
+            # a client may hand 12.0 back as 12: the notice reads the same
+            sized = {**plan, "size": {"top_level_mb": [12.0, 30.0], "note": "n"}}
+            assert env.notice(sized) == env.notice({**sized, "size": {"top_level_mb": [12, 30], "note": "n"}})
+
             # the refusals did not use up the plan: unchanged, it still runs
             assert server.env_install("hokusai", plan)["exit_code"] == 0
             assert "nosuch-pkg-x7" in ran.read_text()

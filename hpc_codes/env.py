@@ -278,7 +278,9 @@ def notice(plan: dict) -> str:
     where = (f"{w['host']}, {w.get('build_id')} (source {w.get('env_script')}, {w.get('python')})"
              if plan["target"] == "cluster" else f"{w['host']}, {w['python']}")
     size = plan["size"]
-    big = (f"{size['top_level_mb'][0]}-{size['top_level_mb'][1]} MB ({size['note']})" if size.get("top_level_mb")
+    # :g so that a number coming back from the client as 12 instead of 12.0 reads the same (install()
+    # compares this text)
+    big = (f"{size['top_level_mb'][0]:g}-{size['top_level_mb'][1]:g} MB ({size['note']})" if size.get("top_level_mb")
            else "unknown: the package index gave no size (offline, or not asked); dependencies not counted")
     lines = [f"Missing software: {', '.join(plan['packages'])}",
              f"Where: {where}", f"How big: {big}",
