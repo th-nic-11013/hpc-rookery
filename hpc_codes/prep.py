@@ -171,7 +171,11 @@ def plan(facility: str, code: str, machine: dict, target: str | None = None,
     cores = match.get("cores") or 1
     script = match.get("script")
     if script is not None:
-        script = script.replace("{version}", str(ver)).replace("{JOBS}", str(cores))
+        # what the routes use is set here, inside the signed script the human
+        # sees; anything else a site must give (CUDA_HOME) stops the run
+        header = (f'set -eu\nJOBS={int(cores)}\nPREFIX="$HOME/software/{code}-{ver}"\n'
+                  'INSTALL="$PREFIX"\n')
+        script = header + script.replace("{version}", str(ver))
     what = match.get("route", "hand")
     if what == "hand":
         blocked = match.get("blocked") or ("no route matched: a human decides the route "
@@ -333,7 +337,7 @@ def install(facility: str, body: dict) -> dict:
         except RuntimeError as e:
             text, exit_code = str(e), 1
         ran_on = f"{facility} login node (via run_command)"
-    return {"ok": exit_code == 0, "ran": body_script.splitlines()[0], "ran_on": ran_on,
+    return {"ok": exit_code == 0, "ran": body_script, "ran_on": ran_on,
             "exit_code": exit_code, "seconds": round(time.time() - t0, 1),
             "output_tail": text.strip().splitlines()[-40:],
             "notes": ("the machine facts were taken from the prep_plan's own probe; "
