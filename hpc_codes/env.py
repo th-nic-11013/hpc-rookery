@@ -147,8 +147,22 @@ def _size(missing: list[dict]) -> dict:
 
 
 # ---- signing ---------------------------------------------------------------------------------------------
+def _canonical(v):
+    """A whole-number float as an int, everywhere in the plan. The plan travels back to env_install
+    as an MCP tool argument, and that JSON round trip can write 0.0 as 0 (live verlet-e0-1,
+    2026-12-04: fpsample's 0.0 MB sizes came back as 0 and an unchanged plan was refused as
+    unsigned). Signing the canonical form makes both spellings the same plan."""
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, dict):
+        return {k: _canonical(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_canonical(x) for x in v]
+    return v
+
+
 def _payload(plan: dict) -> bytes:
-    return json.dumps({k: v for k, v in plan.items() if k != "signature"}, sort_keys=True,
+    return json.dumps(_canonical({k: v for k, v in plan.items() if k != "signature"}), sort_keys=True,
                       separators=(",", ":")).encode()
 
 
