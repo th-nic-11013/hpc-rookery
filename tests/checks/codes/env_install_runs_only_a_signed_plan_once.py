@@ -77,6 +77,7 @@ def env_install_runs_only_a_signed_plan_once():
             old = {k: v for k, v in plan.items() if k not in ("signature", "notice")}
             old["made"] = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat(timespec="seconds")
             old["signature"] = env.sign(old)
+            old["notice"] = env.notice(old)
             _refused(server.env_install, "hokusai", old, match="older than 24 h")
 
             # the good plan runs exactly its argv, once; the re-check still finds it missing (fake uv)

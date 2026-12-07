@@ -304,6 +304,12 @@ def install(facility: str, plan: dict) -> dict:
     if not _valid(body):
         raise ValueError("env_install refused: the plan has no valid signature (edited, or not from env_check). "
                          "Run env_check again and pass its plan unchanged.")
+    # the notice is what the human said yes to and is not itself signed: it
+    # must be exactly the one the signed fields produce
+    if plan.get("notice") != notice(body):
+        raise ValueError("env_install refused: the plan's notice does not match the signed plan (edited or "
+                         "missing), so the yes may not cover what would run. Run env_check again, show its "
+                         "notice and ask again.")
     if body.get("facility") != facility:
         raise ValueError(f"env_install refused: the plan was made for facility {body.get('facility')!r}, "
                          f"not {facility!r}")

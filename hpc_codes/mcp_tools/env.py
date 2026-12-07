@@ -51,8 +51,8 @@ def env_check(facility: str, packages: list[str], target: str = "cluster", code:
 def env_install(facility: str, plan: dict) -> dict:
     """Install the packages of one signed env_check plan, exactly its command,
     then check again. Needs the human's yes first (a guarded tool: show the
-    plan's notice and ask). Refused when the plan was edited, is not from
-    env_check, is blocked, is older than 24 h, or was used before: every
+    plan's notice and ask). Refused when the plan or its notice was edited,
+    is not from env_check, is blocked, is older than 24 h, or was used before: every
     install attempt is a new env_check plan and a new yes. A cluster plan
     installs only into a recorded build's environment.
 
