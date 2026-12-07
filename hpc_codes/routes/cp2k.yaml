@@ -1,0 +1,73 @@
+# CP2K install routes, chosen by the machine facts (prep_plan).
+# Routes are data: the plan builder matches them in order, and the first whose
+# `when` clause holds wins. Never `if facility == ...` in code.
+schema_version: 1
+code: cp2k
+version_hint: "2026.2"
+
+routes:
+  - id: cmake-homebrew
+    when:
+      os: Darwin
+      brew: true
+    route: cmake-homebrew
+    why: "Mac arm64: Homebrew gfortran + CMake + OpenBLAS (cp2k-mac-install)"
+    script: |
+      cmake -B cp2k-build -DCMAKE_INSTALL_PREFIX=$HOME/software/cp2k \
+        -DCP2K_USE_SIRIUS=OFF -DCP2K_USE_PREC_FFTW=ON -DCMAKE_PREFIX_PATH=$(brew --prefix)
+      cmake --build cp2k-build -j $JOBS
+    where: local
+    cores: 12
+    time_s: 5400
+    disk_mb: 10000
+    download_mb: 600
+  - id: toolchain-script
+    when:
+      os: Linux
+      x86_64: true
+      fc_path: true           # a Fortran compiler is on PATH
+      mpi_ok: true            # a working MPI (mpicc found)
+      disk_free_mb_min: 12000
+    route: toolchain-script
+    why: "the CP2K toolchain script builds cp2k.psmp from the system gcc/OpenMPI/OpenBLAS (verlet lesson)"
+    script: |
+      cd $INSTALL/src/cp2k-{version}/arch
+      # 2026.2: retrieve_package, not download_pkg (verlet lesson)
+      ./toolchain/install_cp2k_toolchain.sh --with-gcc=system --mpi-mode=openmpi \
+        --with-openmpi=system --math-mode=openblas --install-all --mpmode=pthreads
+      cd .. && make -j $JOBS ARCH=local.psmp VERSION=psmp
+    where: job            # HOKUSAI: in a job; verlet: as a vq job; Seva: on the login node (no headers on cn)
+    cores: 32
+    time_s: 14400
+    disk_mb: 15000
+    download_mb: 2500
+  - id: conda-forge
+    when:
+      conda_ok: true          # a conda/mamba binary exists (or uv can make one)
+    route: conda-forge
+    why: "conda-forge ships CP2K for linux-64 and osx-arm64 without a local toolchain build"
+    script: |
+      conda create -y -n cp2k-{version} -c conda-forge cp2k={version}
+    where: local
+    cores: 1
+    time_s: 3600
+    disk_mb: 4000
+    download_mb: 1200
+  - id: spack
+    when:
+      spack_path: true
+    route: spack
+    why: "Spack is already on the machine (Rudra lesson); note the privileged module sometimes present"
+    script: |
+      spack install cp2k@{version} %gcc
+    where: job
+    cores: 16
+    time_s: 10800
+    disk_mb: 12000
+    download_mb: 1800
+
+fallback:
+  route: hand
+  why: "no known route matched the probe facts: a human decides (S0/Rudra-style gaps)"
+  script: null
+  blocked: "no route matched: hardware is unknown or missing a Fortran compiler, MPI or disk"

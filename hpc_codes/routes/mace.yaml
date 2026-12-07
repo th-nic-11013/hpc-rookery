@@ -1,0 +1,56 @@
+# MACE (MACE/torch/CUDA env) install routes, chosen by the machine facts.
+schema_version: 1
+code: mace
+version_hint: "0.3.16"
+
+routes:
+  - id: uv-torch-by-cuda-and-arch
+    when:
+      uv_path: true          # uv is on PATH (DGX Spark lesson: install uv first in ~/.local/bin)
+      arm64: true
+    route: uv
+    why: "uv venv with torch pinned by arch (aarch64) and the probed GPU's CUDA; fpsample required, cueq optional"
+    script: |
+      uv venv $PREFIX/venv && . $PREFIX/venv/bin/activate
+      uv pip install torch  # --index-url .../cuda per probe's M_GPU_CUDA
+      uv pip install mace-torch fpsample  # fpsample is REQUIRED: without it MACE silently falls back to random selection (HOKUSAI lesson)
+    where: local
+    cores: 4
+    time_s: 2400
+    disk_mb: 6000
+    download_mb: 2200
+  - id: uv-torch-x86
+    when:
+      uv_path: true
+      x86_64: true
+    route: uv
+    why: "uv venv on x86_64 with the matching CUDA torch build; fpsample required, cueq optional"
+    script: |
+      uv venv $PREFIX/venv && . $PREFIX/venv/bin/activate
+      uv pip install torch
+      uv pip install mace-torch fpsample
+    where: local
+    cores: 4
+    time_s: 2400
+    disk_mb: 6000
+    download_mb: 2200
+  - id: conda-mace-gpu
+    when:
+      conda_ok: true
+      x86_64: true
+    route: conda
+    why: "conda env mace-gpu (torch+CUDA build from conda-forge/official channel); fpsample required (HOKUSAI lesson)"
+    script: |
+      conda create -y -n mace-gpu python=3.11
+      conda run -n mace-gpu pip install mace-torch torch fpsample
+    where: local
+    cores: 4
+    time_s: 3600
+    disk_mb: 8000
+    download_mb: 3000
+
+fallback:
+  route: hand
+  why: "no uv and no conda on this machine: a human installs uv or conda first, then prep_plan again (D1)"
+  script: null
+  blocked: "no installer (neither uv nor conda found): install uv in ~/.local/bin first, then re-plan"
