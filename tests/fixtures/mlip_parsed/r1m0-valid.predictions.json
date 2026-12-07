@@ -1,0 +1,103 @@
+{
+"format": "mlip-predictions/1",
+"model": {
+"name": "r1m0",
+"path": "~/agent/work/mace-finetune/uio66-r1-mh-f32/uio66-r1-mh-f32.model",
+"sha256": "73feeda9aeb82ca4ba6790b1047d73ff695685e4b7019a64608f6b385782432e",
+"head": "Default",
+"heads": [
+"pt_head",
+"Default"
+],
+"dtype": "float64",
+"device": "cuda",
+"e0s": {
+"1": -13.285235404968262,
+"6": -147.42401123046875,
+"8": -431.0875244140625,
+"40": -1262.343017578125
+}
+},
+"dispersion": "none",
+"labels": {
+"path": "~/agent/work/mace-finetune/eval-r1-m0/valid.extxyz",
+"sha256": "9d4ae1378416472de32628ef3b32f9bcbb6aa337f7570858be05262696acab89",
+"frames": 12
+},
+"units": {
+"energy": "eV",
+"forces": "eV/A",
+"stress": "eV/A^3, ASE sign, Voigt xx yy zz yz xz xy"
+},
+"software": {
+"mace": "0.3.16",
+"torch": "2.5.1+cu121",
+"ase": "3.29.0",
+"python": "3.10.21",
+"host": "gpu-box"
+},
+"wall_s": 20.27,
+"warnings": [],
+"frames": [
+{
+"index": 0,
+"config_type": "P1-600K-event",
+"natoms": 456
+},
+{
+"index": 1,
+"config_type": "P3-O2b-matpes",
+"natoms": 456
+},
+{
+"index": 2,
+"config_type": "P3-collapse",
+"natoms": 456
+},
+{
+"index": 3,
+"config_type": "P1-300K",
+"natoms": 456
+},
+{
+"index": 4,
+"config_type": "P1-300K",
+"natoms": 456
+},
+{
+"index": 5,
+"config_type": "P1-300K",
+"natoms": 456
+},
+{
+"index": 6,
+"config_type": "P1-450K",
+"natoms": 456
+},
+{
+"index": 7,
+"config_type": "P1-450K",
+"natoms": 456
+},
+{
+"index": 8,
+"config_type": "P1-450K",
+"natoms": 456
+},
+{
+"index": 9,
+"config_type": "P1-600K",
+"natoms": 456
+},
+{
+"index": 10,
+"config_type": "P1-600K",
+"natoms": 456
+},
+{
+"index": 11,
+"config_type": "P1-600K",
+"natoms": 456
+}
+]
+}

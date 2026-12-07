@@ -18,7 +18,8 @@ behind the same tool names; skills will not change.
 - **Writes:** append only. A record is never edited or removed; a correction
   is a new record whose `supersedes` names the old id.
 - **Tools:** `records_query`, `records_append`, `records_check`,
-  `records_summarise_timings`, `cp2k_record_from_run` (server `hpc`), each
+  `records_summarise_timings`, `cp2k_record_from_run`,
+  `mlip_record_from_run` (server `hpc`), each
   with `facility="{{SLUG}}"`. They work on local files and never contact the
   cluster.
 - **Preconditions:** the `hpc` server is connected. If the tools are
@@ -83,6 +84,13 @@ records_append(facility="{{SLUG}}", record_type="benchmarks", record={...})
   `cp2k_record_from_run` for a production run (single point, optimisation,
   MD segment) from a `cp2k_parse_output` result and `like` = a record of
   the same system and method.
+- MLIP jobs need none either: `mlip_record_from_run` records one MACE
+  training (`mace_parse_log` result: run_type train, s_per_epoch), one
+  scoring job (the local `<model>.predictions.json` of eval.sh) or one MLMD
+  run (`lammps_parse_log` result: md_step, s_per_step, ns_per_day), with
+  `device`, `gpus`, `threads`, `job_id`, and `like` or the system and
+  method blocks. `lammps_bench_records` stays the tool for the benchmark
+  job's bench.tsv.
 - Use stable ids. For a benchmark:
   `<facility>-<code>-<date>-<system>-<run type>-<nodes>n-<R>x<T>`, e.g.
   `{{SLUG}}-cp2k-2026-10-22-uio66conv-aimdstep-2n-16x7`.

@@ -35,7 +35,12 @@ structure) and the cost, and wait for permission before any submit.
 
 LAMMPS reads a metatomic `.pt`, not a MACE `.model`. Foundation models
 already have one (the `lammps` entry of the MACE pack's model table). A
-fine-tune needs exporting once, in its own folder
+fine-tune written by hyogo's `mace_make_finetune` carries the steps below
+as `export.sh` in its run folder: after training and `bash eval.sh`,
+submit `bash export.sh [LABELS]` there on a CPU node, in the env that has
+mace-torch and metatrain; it writes `export/<name>-f32.pt` and
+`export/export.sha256`, and exits 1 when the check fails. A model trained
+elsewhere needs exporting once, in its own folder
 `~/agent/work/mlmd-<system>/export-<model>/`, on a CPU node of
 `mpc` (a short job, a few minutes), with the scripts
 beside this skill:
