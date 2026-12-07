@@ -17,7 +17,7 @@ routes:
       cmake -B build -DPKG_METATOMIC=ON -DCMAKE_INSTALL_PREFIX=$PREFIX -DCUDA_TOOLKIT_ROOT_DIR=$CUDA_HOME \
         -DCMAKE_PREFIX_PATH=$TORCH_PREFIX -DCUDAToolkit_ROOT=$CUDA_HOME -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON
       cmake --build build -j $JOBS
-    where: job
+    work: build
     cores: 24
     time_s: 7200
     disk_mb: 8000
@@ -29,7 +29,7 @@ routes:
     why: "conda-forge lammps-metatomic is the fallback when building from source is over the budget (verlet lesson)"
     script: |
       conda create -y -n lammps-metatomic -c conda-forge lammps-metatomic
-    where: local
+    work: package
     cores: 1
     time_s: 1800
     disk_mb: 3000

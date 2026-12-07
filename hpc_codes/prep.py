@@ -32,8 +32,9 @@ from pathlib import Path
 
 import yaml
 
+from hpc_agent_core import config
 from hpc_agent_core.middleware import run_command
-from hpc_codes import env
+from hpc_codes import env, schedulers
 
 PREFIX = "g95p.v1"
 USED_PATH = env.USED_PATH          # reuse env's used-plan file (one key, one side effect location)
@@ -41,6 +42,7 @@ PLAN_TTL_S = env.PLAN_TTL_S
 RUN_TIMEOUT_S = 7200
 ROOT = Path(__file__).resolve().parent
 ROUTES_DIR = ROOT / "routes"
+TARGETS = ("local", "login", "job")
 
 
 def _now() -> str:
@@ -116,7 +118,39 @@ def _match(route: dict, machine: dict) -> bool:
     return True
 
 
-def plan(facility: str, code: str, machine: dict, target: str = "local",
+def _facility_facts(facility: str) -> dict:
+    """The facility's bundled facts; {} for a slug that is not a facility."""
+    if facility not in {f.slug for f in config.list_facilities()}:
+        return {}
+    return config.load_facts(facility)
+
+
+def _target(facility: str, work: str, machine: dict, requested: str | None) -> str:
+    """Where a plan runs, from the facts. A facility fact
+    `prep: {build_target, package_target}` wins; else a cluster builds in a
+    job and installs packages on its login node; else the machine is reached
+    like any facility ("login"). "local" is only ever the caller's request,
+    and never for a cluster. A request is honoured or refused, not replaced."""
+    facts = _facility_facts(facility)
+    declared = (facts.get("prep") or {}).get(f"{work}_target")
+    on_node = (machine.get("scheduler") or {}).get("on_node")
+    cluster = on_node not in (None, "none/local", "local") or (
+        any(facts.get(k) for k in ("scheduler", "schedulers", "default_scheduler"))
+        and schedulers.dialect_of(facts=facts) != "none/local")
+    for name in (requested, declared):
+        if name is not None and name not in TARGETS:
+            raise ValueError(f"unknown target {name!r} (expected one of {', '.join(TARGETS)})")
+        if name == "local" and cluster:
+            raise ValueError(f"target 'local' is this machine, but {facility} is a cluster: a plan made "
+                             "from its facts must run there (login or job)")
+    if declared and requested and requested != declared:
+        raise ValueError(f"{facility}'s facts say {work} plans run on {declared!r}, not {requested!r}")
+    if requested or declared:
+        return requested or declared
+    return "job" if cluster and work == "build" else "login"
+
+
+def plan(facility: str, code: str, machine: dict, target: str | None = None,
          core_code: str | None = None) -> dict:
     """Choose an install route for `code` on these machine facts and write a
     signed plan. Read-only: nothing is installed. The plan is what the human
@@ -125,16 +159,14 @@ def plan(facility: str, code: str, machine: dict, target: str = "local",
     machine: the `machine` dict from machine_probe / facility_probe.
     target: where the plan runs. "local" = this machine, "job" = a scheduler
     job (cores/time from the route), "login" = the facility's login node.
+    Left out, it comes from the facts (_target).
     """
     table = _routes(code)
     match = next((r for r in table["routes"] if _match(r, machine)), None)
     if match is None:
         match = table.get("fallback") or {"route": "hand", "blocked": "no route matched the probe",
                                           "script": None, "why": "no known route for this machine"}
-    # the route table is data: when a route says where it runs (`where: job/`
-    # login/local) that is the plan's target, always. `target` is only the
-    # caller's default for routes that don't say (and the fallback).
-    target = match.get("where") or target
+    target = _target(facility, match.get("work") or "build", machine, target)
     ver = table.get("version_hint") or code
     cores = match.get("cores") or 1
     script = match.get("script")

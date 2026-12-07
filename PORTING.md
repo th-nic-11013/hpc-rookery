@@ -69,6 +69,7 @@ Use this table to decide where something belongs:
 | What you have | Where it goes |
 |---|---|
 | A cluster fact (partitions, storage, limits, modules) | `data/<slug>_config.json` |
+| Where installs run, when not the usual (build in a job, packages on the login node) | `data/<slug>_config.json`: `"prep": {"build_target": "login"}` (also `package_target`) |
 | Prose an agent needs (dialect gotchas, module tables, failure modes) | `skill_notes/<workflow>.md` (§7) |
 | A connection/setting difference (host, embedding endpoint, guide filename, a `remotemanager.Computer` option) | a `register_facility(...)` argument (§5) |
 | A scheduler-dialect difference already covered by a knob (GPU flag style, explicit `--nodes`, GPU vendor map) | a `SlurmBackend(...)` constructor argument (§6) |

@@ -100,9 +100,7 @@ def prep_install_runs_where_the_plan_says():
             else:
                 raise AssertionError("prep_install accepted an unknown target")
 
-            # the route table's own `where` is data and wins: the CP2K
-            # toolchain-script route is a job route (cores/time), so its plan
-            # is a job plan even when the caller asked for local.
+            # a build on a cluster is a job plan (see prep_target_comes_from_the_facts)
             job_plan = server.prep_plan("hokusai", "cp2k", hokusai)
             assert job_plan["target"] == "job", job_plan
             try:

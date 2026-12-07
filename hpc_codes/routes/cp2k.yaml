@@ -1,6 +1,8 @@
 # CP2K install routes, chosen by the machine facts (prep_plan).
 # Routes are data: the plan builder matches them in order, and the first whose
 # `when` clause holds wins. Never `if facility == ...` in code.
+# `work` is what the route does (build or package); where it runs comes from
+# the facility and machine facts (prep._target), never from the route.
 schema_version: 1
 code: cp2k
 version_hint: "2026.2"
@@ -16,7 +18,7 @@ routes:
       cmake -B cp2k-build -DCMAKE_INSTALL_PREFIX=$HOME/software/cp2k \
         -DCP2K_USE_SIRIUS=OFF -DCP2K_USE_PREC_FFTW=ON -DCMAKE_PREFIX_PATH=$(brew --prefix)
       cmake --build cp2k-build -j $JOBS
-    where: local
+    work: build
     cores: 12
     time_s: 5400
     disk_mb: 10000
@@ -36,7 +38,7 @@ routes:
       ./toolchain/install_cp2k_toolchain.sh --with-gcc=system --mpi-mode=openmpi \
         --with-openmpi=system --math-mode=openblas --install-all --mpmode=pthreads
       cd .. && make -j $JOBS ARCH=local.psmp VERSION=psmp
-    where: job            # HOKUSAI: in a job; verlet: as a vq job; Seva: on the login node (no headers on cn)
+    work: build
     cores: 32
     time_s: 14400
     disk_mb: 15000
@@ -48,7 +50,7 @@ routes:
     why: "conda-forge ships CP2K for linux-64 and osx-arm64 without a local toolchain build"
     script: |
       conda create -y -n cp2k-{version} -c conda-forge cp2k={version}
-    where: local
+    work: package
     cores: 1
     time_s: 3600
     disk_mb: 4000
@@ -60,7 +62,7 @@ routes:
     why: "Spack is already on the machine (Rudra lesson); note the privileged module sometimes present"
     script: |
       spack install cp2k@{version} %gcc
-    where: job
+    work: build
     cores: 16
     time_s: 10800
     disk_mb: 12000

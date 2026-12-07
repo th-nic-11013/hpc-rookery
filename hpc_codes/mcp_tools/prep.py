@@ -10,7 +10,7 @@ from hpc_codes.mcp_tools import _tool
 
 
 @_tool
-def prep_plan(facility: str, code: str, machine: dict, target: str = "local") -> dict:
+def prep_plan(facility: str, code: str, machine: dict, target: str | None = None) -> dict:
     """Suggest an install route for `code` on this machine and write a
     signed plan. Read-only: nothing is installed. The route comes from the
     code's route table (hpc_codes/routes/<code>.yaml) matched against the
@@ -33,7 +33,9 @@ def prep_plan(facility: str, code: str, machine: dict, target: str = "local") ->
         machine: the `machine` dict from machine_probe / facility_probe
             (arch, cpu, toolchain, gpus, scheduler, ...).
         target: "local" (this machine), "job" (inside a job), "login" (the
-            facility's login node). The route's `where` wins if set.
+            facility's login node). Leave it out to take it from the facts:
+            the facility's `prep` fact, else job for a build on a cluster,
+            else login. "local" is refused for a cluster.
     """
     return prep.plan(facility, code, machine, target=target)
 
