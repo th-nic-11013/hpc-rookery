@@ -1,6 +1,7 @@
 {
   "code": "mace",
   "stages": [
+    "install",
     "finetune",
     "eval"
   ],

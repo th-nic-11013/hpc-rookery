@@ -154,3 +154,40 @@ def records_summarise_timings(facility: str, table_path: str, like: str | None =
     """
     return timings.summarise(facility, table_path, like, base, frame_prefix, date, tag,
                              min_samples, notes, dry_run, nelm)
+
+
+@_tool
+def records_from_build(facility: str, build_id: str, code: str, version: str,
+                       log_tail: str | list[str] = "", check_result: dict | None = None,
+                       toolchain: str = "", install_path: str = "", env_script: str = "",
+                       test_level: str = "smoke", dry_run: bool = False) -> dict:
+    """Turn a finished build's log tail and its check_result into one
+    software_registry record and append it (unless dry_run). The binary path
+    (exe_path) is read from check_result's `binary` field, never hard-wired:
+    the verlet lesson (`bin/lmp_mpi` broke whenever the install layout differed)
+    is why this field exists. The record's test_status.level is the widened
+    enum (none | import | version | smoke | h2o-32 | two-node | regtest-smoke |
+    regtest - see the PROPOSAL commit). This tool never marks a build default.
+
+    Returns {"build_id", "record", "appended" (bool), ...} (or {"dry_run": true,
+    "record", "appended": false} when dry_run).
+
+    Args:
+        facility: Facility slug, e.g. "hokusai". See get_facilities().
+        build_id: a stable name, e.g. "cp2k-2026.2-psmp-cpu-gcc".
+        code: lower-case code name, e.g. "cp2k".
+        version: release, e.g. "2026.2".
+        log_tail: the last lines of the build log (or its tail as a list of strings).
+        check_result: the *_check_build result dict (must include 'ok'),
+            e.g. from cp2k_check_build.
+        toolchain: compiler + MPI + math, e.g. 'GCC 13.2, Open MPI 4.1.6, MKL'.
+        install_path: build folder on the facility, with ~ for home.
+        env_script: file to source before running the binary.
+        test_level: the highest test that was run (see the widened enum).
+        dry_run: build and validate the record but append nothing.
+    """
+    return records.records_from_build(facility, build_id, code, version,
+                                      log_tail=log_tail, check_result=check_result,
+                                      toolchain=toolchain, install_path=install_path,
+                                      env_script=env_script, test_level=test_level,
+                                      dry_run=dry_run)

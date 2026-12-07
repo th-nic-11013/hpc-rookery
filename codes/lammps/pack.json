@@ -1,6 +1,7 @@
 {
   "code": "lammps",
   "stages": [
+    "build",
     "mlmd"
   ],
   "values": {

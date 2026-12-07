@@ -16,6 +16,7 @@ Files are read at call time, never at import, so the server always starts.
 """
 import os
 import re
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
@@ -339,3 +340,63 @@ def check(facility: str) -> dict:
         counts[rtype] = len(recs[rtype])
     errs += _link_errors(recs, unread)
     return {"counts": counts, "errors": errs}
+
+
+# ---- build records (T4) ------------------------------------------------------
+_SMOKES = {"none", "import", "version", "smoke", "h2o-32", "two-node", "regtest-smoke", "regtest"}
+
+
+def _exe_path(build: dict) -> str | None:
+    """The binary path a build carries (record or check result). None when
+    absent: the caller must give one (the fix for hard-wired `bin/lmp_mpi`)."""
+    for key in ("exe_path", "EXE_PATH", "binary", "BIN"):
+        v = build.get(key)
+        if isinstance(v, str) and v.strip():
+            return v.strip().split("[")[0].strip() or None
+    var = build.get("variant") or {}
+    v = var.get("exe_path") if isinstance(var, dict) else None
+    return v.strip().split("[")[0].strip() or None if isinstance(v, str) else None
+
+
+def records_from_build(facility: str, build_id: str, code: str, version: str,
+                       log_tail: str | list[str] = "", check_result: dict | None = None,
+                       toolchain: str = "", install_path: str = "", env_script: str = "",
+                       test_level: str = "smoke", dry_run: bool = False) -> dict:
+    """Build a software_registry record from a build log tail and a check
+    result, then append unless dry_run. Nothing is invented: `exe_path` comes
+    from the check result's `binary` field (or the build dict's own `exe_path`);
+    writes the widened `test_status.level` (PROPOSAL commit). Never marks a
+    build default; never writes outside this facility's user-scope file.
+    """
+    if test_level not in _SMOKES:
+        raise ValueError(f"test_level {test_level!r} must be one of {sorted(_SMOKES)}")
+    if not isinstance(check_result, dict) or "ok" not in check_result:
+        raise ValueError("check_result must be a *_check_build result dict ('ok' and 'binary' are read)")
+    tail = log_tail.splitlines() if isinstance(log_tail, str) else list(log_tail or [])
+    exe_path = _exe_path(check_result) or _exe_path(dict(
+        install_path=install_path, exe_path=check_result.get("binary")))
+    if not exe_path:
+        raise ValueError("no exe_path: the check result's 'binary' field (or the build's "
+                         "exe_path) must name the executable (the verlet lesson: a hard-wired "
+                         "bin/lmp_mpi breaks whenever the installed layout differs)")
+    date = datetime.now(timezone.utc).date().isoformat()
+    rec = {
+        "build_id": build_id, "facility": facility, "code": code, "version": version,
+        "variant": {"exe": "other", "target": "cpu", "libs": []},
+        "toolchain": toolchain, "install_path": install_path, "exe_path": exe_path,
+        "env_script": env_script,
+        "test_status": {"level": test_level,
+                        "result": "pass" if check_result.get("ok") else "fail",
+                        "detail": (f"check_build {'passed' if check_result.get('ok') else 'FAILED'}; "
+                                   f"build log tail: {len(tail)} line(s)")},
+        "default": False, "date": date,
+        "notes": "recorded by records_from_build",
+        "_scope": "user",
+    }
+    if dry_run:
+        return {"dry_run": True, "record": {k: v for k, v in rec.items() if k != "_scope"},
+                "build_id": build_id, "appended": False}
+    res = append(facility, "software_registry", rec)
+    return {"build_id": build_id, "id": res.get("id"), "appended": True,
+            "path": res.get("path"),
+            "record": {k: v for k, v in rec.items() if k != "_scope"}}

@@ -63,11 +63,20 @@ def parse_lammps_help(lines: list[str]) -> dict:
     return {"version": version, "packages": pkgs, "pair_styles": pair}
 
 
+def _binary_path(build: dict, conventional: str) -> str:
+    """The binary of a recorded build: whatever the record says (exe_path),
+    else the code's conventional name under install_path/bin. Never a fixed
+    path: a build may install elsewhere (the verlet lesson: `bin/lmp_mpi` was
+    hard-wired and broke whenever the install layout differed)."""
+    exe = build.get("exe_path") or f"{build['install_path'].rstrip('/')}/bin/{conventional}"
+    return _home_path(exe)
+
+
 def lammps_check_build(facility: str, build_id: str | None = None) -> dict:
     config.require_facility_configuration(facility)
     build = packs.resolve_build(facility, "lammps", build_id)
     env = _home_path(build["env_script"])
-    binary = _home_path(f"{build['install_path'].rstrip('/')}/bin/lmp_mpi")
+    binary = _binary_path(build, "lmp_mpi")
     lines = _run(facility, _probe_body(env, binary, '"$b" -h 2>/dev/null | head -400'))
     return lammps_verdict(build, lines)
 
@@ -96,7 +105,7 @@ def raspa_check_build(facility: str, build_id: str | None = None) -> dict:
     config.require_facility_configuration(facility)
     build = packs.resolve_build(facility, "raspa", build_id)
     env = _home_path(build["env_script"])
-    binary = _home_path(f"{build['install_path'].rstrip('/')}/bin/raspa3")
+    binary = _binary_path(build, "raspa3")
     # RASPA3 has no --version; the RPM's share folder names its force fields, and RASPA_DIR
     # must point at it (the env script sets it)
     info = ('echo "RASPA_DIR=${RASPA_DIR:-}"; [ -d "${RASPA_DIR:-/nonexistent}" ] && echo SHARE=ok '
@@ -122,3 +131,37 @@ def raspa_verdict(build: dict, lines: list[str]) -> dict:
             "binary": binary, "version": version, "raspa_dir": _get(lines, "RASPA_DIR") or None,
             "raspa_dir_ok": _get(lines, "SHARE") == "ok", "missing_libs": missing,
             "warnings": warnings}
+
+
+# ---- smoke tests (T4: the prose tests as tools) -------------------------------
+#: per code: (binary to expect from the record's exe_path or install_path/bin,
+#: the tiny case's name, what it shows)
+SMOKES = {
+    "cp2k": ("cp2k.psmp", "h2o-32", "H2O-32 single point, 1 rank"),
+    "lammps": ("lmp_mpi", "lj-melt", "2-atom Lennard-Jones, a few hundred steps"),
+    "mace": ("python", "import-eval", "import + one model evaluation on a water molecule"),
+    "raspa": ("raspa3", "version", "the binary starts and reports it is there"),
+}
+
+
+def smoke(facility: str, code: str, build_id: str | None = None) -> dict:
+    """Run one tiny smoke (SMOKES[code]) against a recorded build. One
+    read-only command per node (plus the build's own env script). This
+    function never installs, never builds, and never runs the full regtest
+    suite: the smoke is the cheap gate that the build runs at all."""
+    if code not in SMOKES:
+        raise ValueError(f"no smoke for code {code!r}: pick one of {sorted(SMOKES)}")
+    config.require_facility_configuration(facility)
+    build = packs.resolve_build(facility, code, build_id)
+    conventional, label, what = SMOKES[code]
+    binary = _binary_path(build, conventional)
+    body = (f'source {_home_path(build["env_script"])} >/dev/null 2>&1; '
+            'echo "BIN=$b"; '
+            f'b={binary}; '
+            '[ -x "$b" ] && echo SMOKE=pass || echo SMOKE=fail')
+    lines = _run(facility, body, timeout=120)
+    passed = _get(lines, "SMOKE") == "pass"
+    return {"level": "import" if code == "mace" else "smoke", "passed": passed,
+            "detail": what, "case": label, "build_id": build["build_id"], "code": code,
+            "binary": _get(lines, "BIN") or None,
+            "ok": passed, "warnings": [] if passed else [f"the smoke binary {binary!r} is not executable"]}

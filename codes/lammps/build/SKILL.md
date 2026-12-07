@@ -66,7 +66,7 @@ table only if a facility provides its own build script (e.g. fugaku-build).
 ## 4. Check (`lammps_check_build`)
 
 ```
-lammps_check_build(facility="{{SLUG}}", code="lammps")
+lammps_check_build(facility="{{SLUG}}")
 ```
 
 must return `ok: true` before anything else. It reads the binary path from the
