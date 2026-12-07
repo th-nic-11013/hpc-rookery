@@ -1,0 +1,6 @@
+#!/bin/sh
+# Guard G2: a commit cites a gap-ledger id (TG-*, PD-*, AP-*, F3-4, G25 ...) or starts with "no-gap:".
+# The check lives with the ledger in agent-notes (ledger.py check-msg); without it this hook passes.
+L="${AGENT_NOTES:-$HOME/Downloads/research/agent-notes}/ledger.py"
+[ -f "$L" ] || exit 0
+exec python3 "$L" check-msg "$1"
