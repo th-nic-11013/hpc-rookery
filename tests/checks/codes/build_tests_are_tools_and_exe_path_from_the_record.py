@@ -40,22 +40,48 @@ def build_tests_are_tools_and_exe_path_from_the_record():
         r = build_check.lammps_check_build("hokusai")
     assert r["ok"] and r["binary"].endswith("lmp_custom"), r
 
-    # the smoke tools are served and built on the same _binary_path
-    with patch.object(build_check, "config") as cfg, \
-            patch.object(build_check, "packs") as packs, \
-            patch.object(build_check, "_run", lambda facility, body, timeout=120: ["BIN=/x/lmp", "SMOKE=pass"]):
-        packs.resolve_build.return_value = build
-        cfg.require_facility_configuration.return_value = None
-        s = build_check.smoke("hokusai", "lammps")
-    assert s["passed"] and s["level"] == "smoke" and s["code"] == "lammps", s
-    for code, want_level in (("cp2k", "smoke"), ("mace", "import"), ("raspa", "smoke")):
-        with patch.object(build_check, "config") as cfg, \
-                patch.object(build_check, "packs") as packs, \
-                patch.object(build_check, "_run", lambda facility, body, timeout=120: ["BIN=/x", "SMOKE=pass"]):
-            packs.resolve_build.return_value = dict(build, **{"code": code})
-            cfg.require_facility_configuration.return_value = None
-            s = build_check.smoke("hokusai", code)
-        assert s["passed"] and s["level"] == want_level, s
+    # the smoke tools, in a real bash against stand-in binaries: a pass only when
+    # the program did the thing, at the level that thing is worth
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = pathlib.Path(tmp)
+        (tmp / "env.sh").write_text(f"export PATH={tmp}:$PATH\n")
+
+        def exe(name, text):
+            (tmp / name).write_text("#!/bin/bash\n" + text)
+            (tmp / name).chmod(0o755)
+            return str(tmp / name)
+
+        good = {
+            "cp2k": ('[ "$1" = --version ] && echo " CP2K version 2026.2"\n', "version"),
+            "lammps": (f'grep -q "pair_style lj/cut" "$2" && echo ran >> {tmp}/ran && pwd > {tmp}/cwd && '
+                       'echo "Loop time of 0.1" > log.lammps\n', "smoke"),
+            "mace": (f'[ "$1" = -c ] && echo "$2" > {tmp}/imported\n', "import"),
+            "raspa": ("exit 1\n", "none"),
+        }
+        tool = {"cp2k": server.cp2k_smoke_build, "lammps": server.lammps_smoke_build,
+                "mace": server.mace_smoke_build, "raspa": lambda f: build_check.smoke(f, "raspa")}
+        with patch.object(build_check, "config"), patch.object(build_check, "packs") as packs, \
+                patch.object(build_check, "run_command", local_run_command):
+            for code, (script, level) in good.items():
+                name = "python" if code == "mace" else f"{code}-bin"
+                made = {"build_id": f"{code}-x", "env_script": str(tmp / "env.sh"), "install_path": str(tmp)}
+                if code != "mace":                    # mace: the env's own python
+                    made["exe_path"] = str(tmp / name)
+                packs.resolve_build.return_value = made
+                path = exe(name, script)
+                s = tool[code]("hokusai")
+                assert s["passed"] and s["level"] == level and s["binary"] == path, (code, s)
+                if code == "raspa":
+                    continue                          # nothing is run for it
+                exe(name, "exit 0\n" if code != "mace" else "exit 1\n")
+                s = tool[code]("hokusai")             # starts but does not do the thing
+                assert not s["passed"] and s["warnings"], (code, s)
+                (tmp / name).unlink()
+                if code != "mace":
+                    s = tool[code]("hokusai")
+                    assert not s["passed"] and s["binary"] is None, (code, s)
+        assert (tmp / "ran").is_file() and "torch, mace" in (tmp / "imported").read_text()
+        assert not pathlib.Path((tmp / "cwd").read_text().strip()).exists(), "the scratch folder was left behind"
     try:
         build_check.smoke("hokusai", "vasp")
     except ValueError:

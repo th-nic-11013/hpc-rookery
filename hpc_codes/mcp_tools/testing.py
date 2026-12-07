@@ -1,9 +1,9 @@
 """hpc_codes MCP tools: build tests (prose -> tools).
 
-The build skills' tests are tools now: one tiny input, run once against a
-finished build's env, returning pass/fail counts. Mocked in checks (the
-checks never hit SSH). Nothing here installs, builds or records; each never
-runs more than the named smoke.
+The build skills' cheapest tests are tools: one command on the login node
+against a recorded build, returning pass/fail and the test level it earned.
+Nothing here installs, builds, submits or records. Physics tests (H2O-32,
+regtest, melt reference) are jobs and stay in the build skills.
 """
 from hpc_codes import build_check
 from hpc_codes.mcp_tools import _tool
@@ -11,13 +11,12 @@ from hpc_codes.mcp_tools import _tool
 
 @_tool
 def cp2k_smoke_build(facility: str, build_id: str | None = None) -> dict:
-    """Run CP2K's tiny smoke test (H2O-32 single-point on 1 rank) on the
-    recorded build and report pass/fail. Read-only apart from a scratch
-    directory this tool creates under $TMPDIR and cleans up. Never runs
-    the regtest suite (that is a job); never installs anything.
+    """Check that the recorded CP2K build starts (`cp2k.psmp --version`).
+    It runs no calculation: a pass is level "version", not "smoke". Never
+    runs H2O-32 or the regtest suite (those are jobs); never installs.
 
-    Returns {"level": "smoke", "passed": bool, "detail", "energy_ry",
-    "seconds"}.
+    Returns {"level": "version", "passed": bool, "detail", "binary",
+    "warnings"}.
 
     Args:
         facility: Facility slug. See get_facilities().
@@ -28,12 +27,13 @@ def cp2k_smoke_build(facility: str, build_id: str | None = None) -> dict:
 
 @_tool
 def lammps_smoke_build(facility: str, build_id: str | None = None) -> dict:
-    """Run LAMMPS's tiny smoke test (a 2-atom Lennard-Jones run, a few
-    hundred steps) on the recorded build and report pass/fail. Read-only
-    apart from a scratch directory under $TMPDIR. Never runs the melt
-    reference benchmark; never installs anything.
+    """Run a 256-atom Lennard-Jones melt (100 steps, one process) with the
+    recorded LAMMPS build, in a scratch folder under $TMPDIR that it removes.
+    Does not load an ML potential. Never runs the melt reference benchmark;
+    never submits; never installs anything.
 
-    Returns {"level": "smoke", "passed": bool, "detail", "seconds"}.
+    Returns {"level": "smoke", "passed": bool, "detail", "binary",
+    "warnings"}.
 
     Args:
         facility: Facility slug. See get_facilities().
@@ -44,12 +44,12 @@ def lammps_smoke_build(facility: str, build_id: str | None = None) -> dict:
 
 @_tool
 def mace_smoke_build(facility: str, build_id: str | None = None) -> dict:
-    """Run MACE's tiny smoke test (import + one model evaluation on a single
-    water molecule) on the recorded build and report pass/fail. Read-only
-    apart from a scratch directory under $TMPDIR. Never fine-tunes or trains;
-    never installs anything.
+    """Import torch and mace in the recorded build's environment. It loads
+    and evaluates no model: a pass is level "import" (mace_check_build checks
+    model files). Never fine-tunes or trains; never installs anything.
 
-    Returns {"level": "import", "passed": bool, "detail", "seconds"}.
+    Returns {"level": "import", "passed": bool, "detail", "binary",
+    "warnings"}.
 
     Args:
         facility: Facility slug. See get_facilities().

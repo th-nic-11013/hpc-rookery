@@ -134,34 +134,45 @@ def raspa_verdict(build: dict, lines: list[str]) -> dict:
 
 
 # ---- smoke tests (T4: the prose tests as tools) -------------------------------
-#: per code: (binary to expect from the record's exe_path or install_path/bin,
-#: the tiny case's name, what it shows)
+_LJ_INPUT = ("units lj", "atom_style atomic", "lattice fcc 0.8442", "region box block 0 4 0 4 0 4",
+             "create_box 1 box", "create_atoms 1 box", "mass 1 1.0", "pair_style lj/cut 2.5",
+             "pair_coeff 1 1 1.0 1.0 2.5", "velocity all create 1.44 87287", "fix 1 all nve", "run 100")
+
+#: per code: the binary when the record has no exe_path (None: the env's python),
+#: the test level a pass earns, the case, what it shows, and the shell that runs
+#: it with $b the binary; it prints SMOKE=pass only if the program really did it.
 SMOKES = {
-    "cp2k": ("cp2k.psmp", "h2o-32", "H2O-32 single point, 1 rank"),
-    "lammps": ("lmp_mpi", "lj-melt", "2-atom Lennard-Jones, a few hundred steps"),
-    "mace": ("python", "import-eval", "import + one model evaluation on a water molecule"),
-    "raspa": ("raspa3", "version", "the binary starts and reports it is there"),
+    "cp2k": ("cp2k.psmp", "version", "version", "the binary starts and reports its version",
+             '"$b" --version 2>&1 | grep -q "CP2K version" && echo SMOKE=pass'),
+    "lammps": ("lmp_mpi", "smoke", "lj-melt", "256-atom Lennard-Jones melt, 100 steps, one process",
+               'd=$(mktemp -d) && cd "$d" && { printf "%s\\n" ' + " ".join(shlex.quote(x) for x in _LJ_INPUT)
+               + ' > in.smoke; timeout 60 "$b" -in in.smoke -log log.lammps -screen none && '
+                 'grep -q "^Loop time" log.lammps && echo SMOKE=pass; cd /; rm -rf "$d"; }'),
+    "mace": (None, "import", "import", "torch and mace import in the build's environment",
+             '"$b" -c "import torch, mace" && echo SMOKE=pass'),
+    "raspa": ("raspa3", "none", "binary", "the binary is there and executable (nothing is run)",
+              "echo SMOKE=pass"),
 }
 
 
 def smoke(facility: str, code: str, build_id: str | None = None) -> dict:
-    """Run one tiny smoke (SMOKES[code]) against a recorded build. One
-    read-only command per node (plus the build's own env script). This
-    function never installs, never builds, and never runs the full regtest
-    suite: the smoke is the cheap gate that the build runs at all."""
+    """Run one tiny smoke (SMOKES[code]) against a recorded build, in one
+    command on the login node. `level` is what a pass actually showed. This
+    function never installs, never builds, never submits and never runs a
+    regtest or benchmark; LAMMPS writes only in a scratch folder it removes."""
     if code not in SMOKES:
         raise ValueError(f"no smoke for code {code!r}: pick one of {sorted(SMOKES)}")
     config.require_facility_configuration(facility)
     build = packs.resolve_build(facility, code, build_id)
-    conventional, label, what = SMOKES[code]
-    binary = _binary_path(build, conventional)
-    body = (f'source {_home_path(build["env_script"])} >/dev/null 2>&1; '
-            'echo "BIN=$b"; '
-            f'b={binary}; '
-            '[ -x "$b" ] && echo SMOKE=pass || echo SMOKE=fail')
+    conventional, level, label, what, run = SMOKES[code]
+    binary = ('"$(command -v python)"' if conventional is None and not build.get("exe_path")
+              else _binary_path(build, conventional))
+    body = (f'source {_home_path(build["env_script"])} >/dev/null 2>&1; b={binary}; '
+            f'if [ -x "$b" ]; then echo "BIN=$b"; {run}; else echo BIN=; fi')
     lines = _run(facility, body, timeout=120)
-    passed = _get(lines, "SMOKE") == "pass"
-    return {"level": "import" if code == "mace" else "smoke", "passed": passed,
-            "detail": what, "case": label, "build_id": build["build_id"], "code": code,
-            "binary": _get(lines, "BIN") or None,
-            "ok": passed, "warnings": [] if passed else [f"the smoke binary {binary!r} is not executable"]}
+    passed = "SMOKE=pass" in lines
+    found = _get(lines, "BIN") or None
+    warnings = [] if passed else ([f"no executable binary for {build['build_id']}"] if not found else
+                                  [f"{label} failed: " + " | ".join(lines[-3:])])
+    return {"level": level, "passed": passed, "ok": passed, "detail": what, "case": label,
+            "build_id": build["build_id"], "code": code, "binary": found, "warnings": warnings}
