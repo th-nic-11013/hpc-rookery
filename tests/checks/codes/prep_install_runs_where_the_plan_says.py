@@ -68,7 +68,7 @@ def prep_install_runs_where_the_plan_says():
             assert "hello-from-login" in seen["cmd"] and "bash -lc" not in seen["cmd"], seen
 
             # a login-target plan is refused before ssh when the facility is unconfigured
-            plan = signed("echo nope", "login")
+            plan = signed("echo nope", "login", facility="hokusai")
             with no_user_config("hokusai"), patch.object(prep, "run_command",
                                                          lambda *a, **kw: (_ for _ in ()).throw(
                                                              AssertionError("must not reach the cluster"))):
@@ -76,29 +76,27 @@ def prep_install_runs_where_the_plan_says():
                     server.prep_install("hokusai", plan)
                 except RuntimeError as e:
                     assert "not configured yet" in str(e), e
-                except ValueError as e:
-                    assert "refused" in str(e), e
                 else:
                     raise AssertionError("prep_install skipped the configuration check")
 
-            # --- target job: refused here; it is S3 / submit_job's work ----
-            try:
-                server.prep_install("test", signed("make -j", "job"))
-            except ValueError as e:
-                assert "refused" in str(e) and "submit_job" in str(e), e
-                assert "S3" in str(e), e
-            else:
-                raise AssertionError("prep_install ran a job-target plan locally")
-            # and a cluster (job) plan never ran in the local bash above
-            # (the marker file from the local run is the only local side effect)
+            # --- target job or unknown: refused before either executor, and
+            # the plan is not used up --------------------------------------
+            def never(*args, **kwargs):
+                raise AssertionError("a rejected plan reached an executor")
 
-            # an unknown target is refused too, never guessed at
-            try:
-                server.prep_install("test", signed("echo hi", "cluster"))
-            except ValueError as e:
-                assert "refused" in str(e) and "target" in str(e), e
-            else:
-                raise AssertionError("prep_install accepted an unknown target")
+            used_before = prep._used()
+            for target, wants in (("job", ("refused", "submit_job", "S3")), ("cluster", ("refused", "target"))):
+                rejected = signed("echo hi", target)
+                with patch.object(prep, "run_command", never), patch.object(prep.subprocess, "run", never):
+                    for _ in range(2):          # the second try is refused for the same reason, not "used"
+                        try:
+                            server.prep_install("test", rejected)
+                        except ValueError as e:
+                            assert all(w in str(e) for w in wants) and "already used" not in str(e), e
+                        else:
+                            raise AssertionError(f"prep_install ran a {target!r} plan")
+                assert rejected["signature"] not in prep._used()
+            assert prep._used() == used_before
 
             # a build on a cluster is a job plan (see prep_target_comes_from_the_facts)
             job_plan = server.prep_plan("hokusai", "cp2k", hokusai)

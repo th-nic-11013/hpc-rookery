@@ -128,14 +128,13 @@ def prep_plan_suggests_and_prep_install_runs_once():
             else:
                 os.environ["HOME"] = previous
 
-    # an unconfigured facility stops before the cluster
-    with no_user_config("hokusai"):
+    # an unconfigured facility stops before the cluster (a login-target plan:
+    # any other refusal would hide a skipped configuration check)
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"HOME": tmp}), no_user_config("hokusai"):
+        p = server.prep_plan("hokusai", "cp2k", hokusai, target="login")
         try:
             server.prep_install("hokusai", p)
         except RuntimeError as e:
             assert "not configured yet" in str(e), e
-        except ValueError as e:
-            # a plan for another facility is refused before any connection is opened
-            assert "refused" in str(e), e
         else:
             raise AssertionError("prep_install skipped the configuration check")
