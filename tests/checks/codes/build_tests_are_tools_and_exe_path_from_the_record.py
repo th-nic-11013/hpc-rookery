@@ -97,15 +97,31 @@ def build_tests_are_tools_and_exe_path_from_the_record():
             dry = server.records_from_build(
                 "hokusai", "lammps-9jul2026-metatomic-mpi-gpu-gcc", "lammps", "9 Jul 2026",
                 log_tail=["make ok", "Installed"], check_result=cr, toolchain="gcc 11.4, Open MPI",
-                install_path="~/software/x", env_script="~/e.sh", test_level="smoke", dry_run=True)
+                install_path="~/software/x", env_script="~/e.sh", test_level="smoke", dry_run=True, target="gpu")
             assert dry["dry_run"] and not dry["appended"] and dry["record"]["exe_path"].endswith("lmp_custom")
             assert dry["record"]["test_status"] == {"level": "smoke", "result": "pass",
                                                      "detail": "check_build passed; build log tail: 2 line(s)"}
-            assert dry["record"]["default"] is False
+            assert dry["record"]["default"] is False and dry["record"]["variant"]["target"] == "gpu"
+            # no level said and none shown: not tested. A smoke result keeps its own level.
+            unsaid = server.records_from_build("hokusai", "b0", "lammps", "1", check_result=cr, dry_run=True,
+                                               target="cpu")
+            assert unsaid["record"]["test_status"]["level"] == "none", unsaid
+            shown = {**cr, "level": "version"}
+            kept = server.records_from_build("hokusai", "b0", "cp2k", "1", check_result=shown, dry_run=True,
+                                             target="cpu")
+            assert kept["record"]["test_status"]["level"] == "version", kept
+            for bad, why in (({"check_result": shown, "test_level": "h2o-32", "target": "cpu"}, "check showed"),
+                             ({"check_result": cr}, "target must")):
+                try:
+                    server.records_from_build("hokusai", "b5", "cp2k", "1", **bad)
+                except ValueError as e:
+                    assert why in str(e), e
+                else:
+                    raise AssertionError(f"records_from_build accepted {bad}")
             out = server.records_from_build(
                 "hokusai", "lammps-9jul2026-metatomic-mpi-gpu-gcc", "lammps", "9 Jul 2026",
                 log_tail=["make ok"], check_result=cr, toolchain="gcc 11.4, Open MPI",
-                install_path="~/software/x", env_script="~/e.sh", test_level="smoke")
+                install_path="~/software/x", env_script="~/e.sh", test_level="smoke", target="gpu")
             assert out["build_id"] == "lammps-9jul2026-metatomic-mpi-gpu-gcc" or out.get("record")
             rows = records.query("hokusai", "software_registry", {"build_id": "lammps-9jul2026-metatomic-mpi-gpu-gcc"})
             assert rows and rows[0]["exe_path"].endswith("lmp_custom"), rows
@@ -114,7 +130,7 @@ def build_tests_are_tools_and_exe_path_from_the_record():
             assert "lmp_mpi" not in rows[0]["exe_path"]
             # no exe_path anywhere -> refuse (nothing is invented)
             try:
-                server.records_from_build("hokusai", "b2", "lammps", "1", check_result={"ok": True})
+                server.records_from_build("hokusai", "b2", "lammps", "1", check_result={"ok": True}, target="cpu")
             except ValueError as e:
                 assert "exe_path" in str(e) or "binary" in str(e), e
             else:
@@ -122,14 +138,14 @@ def build_tests_are_tools_and_exe_path_from_the_record():
             # bad test level -> refuse
             try:
                 server.records_from_build("hokusai", "b3", "lammps", "1", check_result=cr,
-                                          test_level="full-regression")
+                                          test_level="full-regression", target="cpu")
             except ValueError as e:
                 assert "test_level" in str(e), e
             else:
                 raise AssertionError("records_from_build accepted an unknown test level")
             # dry_run appends nothing
             before = records.query("hokusai", "software_registry", {})
-            server.records_from_build("hokusai", "b4", "lammps", "1", check_result=cr, dry_run=True)
+            server.records_from_build("hokusai", "b4", "lammps", "1", check_result=cr, dry_run=True, target="cpu")
             assert records.query("hokusai", "software_registry", {}) == before
         finally:
             os.environ.pop("HPC_RECORDS_USER_DIR", None)

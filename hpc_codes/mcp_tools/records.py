@@ -160,7 +160,8 @@ def records_summarise_timings(facility: str, table_path: str, like: str | None =
 def records_from_build(facility: str, build_id: str, code: str, version: str,
                        log_tail: str | list[str] = "", check_result: dict | None = None,
                        toolchain: str = "", install_path: str = "", env_script: str = "",
-                       test_level: str = "smoke", dry_run: bool = False) -> dict:
+                       test_level: str | None = None, dry_run: bool = False,
+                       target: str = "") -> dict:
     """Turn a finished build's log tail and its check_result into one
     software_registry record and append it (unless dry_run). The binary path
     (exe_path) is read from check_result's `binary` field, never hard-wired:
@@ -184,10 +185,13 @@ def records_from_build(facility: str, build_id: str, code: str, version: str,
         install_path: build folder on the facility, with ~ for home.
         env_script: file to source before running the binary.
         test_level: the highest test that was run (see the widened enum).
+            Left out: the level of a *_smoke_build result, else "none". A smoke
+            result cannot be recorded at another level.
         dry_run: build and validate the record but append nothing.
+        target: "cpu" or "gpu", what the build runs on. Required.
     """
     return records.records_from_build(facility, build_id, code, version,
                                       log_tail=log_tail, check_result=check_result,
                                       toolchain=toolchain, install_path=install_path,
                                       env_script=env_script, test_level=test_level,
-                                      dry_run=dry_run)
+                                      dry_run=dry_run, target=target)

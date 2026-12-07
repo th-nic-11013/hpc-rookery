@@ -361,17 +361,25 @@ def _exe_path(build: dict) -> str | None:
 def records_from_build(facility: str, build_id: str, code: str, version: str,
                        log_tail: str | list[str] = "", check_result: dict | None = None,
                        toolchain: str = "", install_path: str = "", env_script: str = "",
-                       test_level: str = "smoke", dry_run: bool = False) -> dict:
+                       test_level: str | None = None, dry_run: bool = False,
+                       target: str = "") -> dict:
     """Build a software_registry record from a build log tail and a check
     result, then append unless dry_run. Nothing is invented: `exe_path` comes
     from the check result's `binary` field (or the build dict's own `exe_path`);
     writes the widened `test_status.level` (PROPOSAL commit). Never marks a
     build default; never writes outside this facility's user-scope file.
     """
-    if test_level not in _SMOKES:
-        raise ValueError(f"test_level {test_level!r} must be one of {sorted(_SMOKES)}")
     if not isinstance(check_result, dict) or "ok" not in check_result:
         raise ValueError("check_result must be a *_check_build result dict ('ok' and 'binary' are read)")
+    # a smoke result says which level it earned; nothing said means not tested
+    shown = check_result.get("level")
+    if shown and test_level and test_level != shown:
+        raise ValueError(f"test_level {test_level!r} is not what the check showed ({shown!r})")
+    test_level = test_level or shown or "none"
+    if test_level not in _SMOKES:
+        raise ValueError(f"test_level {test_level!r} must be one of {sorted(_SMOKES)}")
+    if target not in ("cpu", "gpu"):
+        raise ValueError(f"target must say what the build runs on, 'cpu' or 'gpu': {target!r}")
     tail = log_tail.splitlines() if isinstance(log_tail, str) else list(log_tail or [])
     exe_path = _exe_path(check_result) or _exe_path(dict(
         install_path=install_path, exe_path=check_result.get("binary")))
@@ -382,7 +390,7 @@ def records_from_build(facility: str, build_id: str, code: str, version: str,
     date = datetime.now(timezone.utc).date().isoformat()
     rec = {
         "build_id": build_id, "facility": facility, "code": code, "version": version,
-        "variant": {"exe": "other", "target": "cpu", "libs": []},
+        "variant": {"exe": "other", "target": target, "libs": []},
         "toolchain": toolchain, "install_path": install_path, "exe_path": exe_path,
         "env_script": env_script,
         "test_status": {"level": test_level,
