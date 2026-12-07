@@ -40,6 +40,7 @@ def prep_install_runs_where_the_plan_says():
                 body["blocked"] = None
                 body["target"] = target
                 body["signature"] = prep._sign(body)
+                body["notice"] = prep._notice(body)
                 return body
 
             # --- target local: this machine's shell, and only here ---------

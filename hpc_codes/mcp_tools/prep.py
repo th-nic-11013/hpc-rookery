@@ -42,7 +42,7 @@ def prep_plan(facility: str, code: str, machine: dict, target: str = "local") ->
 def prep_install(facility: str, plan: dict) -> dict:
     """Run one signed prep_plan's script, once. Needs the human's yes first
     (a guarded tool: show the plan's notice and ask). Refused when the plan
-    was edited, is not from prep_plan, is blocked, is older than 24 h, or
+    or its notice was edited, is not from prep_plan, is blocked, is older than 24 h, or
     was used before: every install attempt is a new prep_plan plan and a new
     yes (D1).
 

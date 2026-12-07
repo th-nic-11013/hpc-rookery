@@ -112,6 +112,7 @@ def prep_plan_suggests_and_prep_install_runs_once():
             # the test signs what it hands over, exactly as prep_plan does:
             # a plan is valid only with prep_plan's own signature over its content
             body["signature"] = prep._sign(body)
+            body["notice"] = prep._notice(body)
             out = server.prep_install("test", body)
             assert out["ok"] and out["exit_code"] == 0 and "T2-ran-from-a-prep-plan" in out["output_tail"]
             try:
