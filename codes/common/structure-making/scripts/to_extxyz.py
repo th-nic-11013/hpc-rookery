@@ -87,6 +87,12 @@ def convert(structure: str, out: str, vacuum: float | None = None, charge: int =
         raise ValueError("specorder is for a LAMMPS dump or data file")
     else:
         atoms = read(structure, index=index)
+    if isinstance(atoms, list):
+        # kairo F2-11 (live-f2-restart-1): index ":" on a 15-frame labelled set gave a list ("'list' object has
+        # no attribute 'cell'"). This writes one structure, positions and cell only: frames' labels would be lost.
+        raise ValueError(f"index {index!r} picks {len(atoms)} frames of {structure}; this writes one structure "
+                         "(positions and cell only, no energies or forces). Give one frame (e.g. \"-1\", \"0\"); "
+                         "a labelled multi-frame extxyz is already in the format: use it as it is")
     if vacuum is not None:
         atoms.center(vacuum=vacuum)
         atoms.pbc = True

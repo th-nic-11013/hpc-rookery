@@ -154,3 +154,67 @@ def records_summarise_timings(facility: str, table_path: str, like: str | None =
     """
     return timings.summarise(facility, table_path, like, base, frame_prefix, date, tag,
                              min_samples, notes, dry_run, nelm)
+
+
+@_tool
+def mlip_record_from_run(facility: str, parsed: dict | str, device: str, system: dict | None = None,
+                         method: dict | None = None, like: str | None = None,
+                         threads: int | None = None, gpus: int | None = None, ranks: int | None = None,
+                         partition: str | None = None, node_type: str | None = None,
+                         build_id: str | None = None, job_id: str | None = None,
+                         date: str | None = None, tag: str | None = None,
+                         notes: str | None = None, dry_run: bool = False) -> dict:
+    """Turn one finished MLIP job into a `benchmarks` record and append it
+    to this user's records, with a benchmarks_provenance record for the job
+    ID: a MACE training (run_type train, metric s_per_epoch), a MACE scoring
+    job (eval.sh / predict.py: single_point, wall_s per frame, model load
+    included) or an MLMD run (LAMMPS: md_step, s_per_step, extra
+    ns_per_day). One record per job, for any facility (verlet, leapfrog,
+    HOKUSAI). Local only: no cluster command.
+
+    Before it: fs_download the log and parse it with hyogo's
+    mace_parse_log (training log) or lammps_parse_log (log.lammps) and pass
+    that whole result as `parsed`; for a scoring job pass the local path of
+    its eval/<labels>/<model>.predictions.json instead.
+
+    A run without a timing (one epoch logged, no finished LAMMPS run, a
+    LAMMPS error) is recorded with valid: false and a reason. An id that
+    exists gets -j<job_id> (or -2, ...); a job already in
+    benchmarks_provenance is refused (recorded once).
+
+    Returns {"id", "kind" (train | eval | md), "valid", "record",
+    "provenance", "warnings", "date_source", "appended"}. Read the warnings
+    to the user. The date is part of the id: give the dry run and the real
+    call the same date.
+
+    Args:
+        facility: Facility slug, e.g. "verlet". See get_facilities().
+        parsed: mace_parse_log's or lammps_parse_log's result, unchanged;
+            or the local path of a predictions.json.
+        device: "gpu" or "cpu", where the model ran.
+        system: {label, elements {symbol: count}, periodic, kpoints "none";
+            atoms for a training run (its largest frame); a scoring or MD
+            run gives atoms itself}.
+        method: {model (the model's name and head), precision "f32"|"f64",
+            interface, e.g. "mace run_train", "ASE MACECalculator",
+            "LAMMPS pair_style metatomic"}; device is set from `device`.
+        like: a benchmarks id of the same code to copy system, method,
+            build, partition and node_type from; system/method override keys.
+        threads: CPU threads per process (a training log does not say).
+        gpus: GPUs the job used (device gpu).
+        ranks: processes; default the GPUs (training), 1 (scoring), the
+            LAMMPS log's MPI tasks (MD).
+        partition, node_type: default like's, else the code pack's partition
+            and the newest record's node type on it.
+        build_id: a software_registry build of the code; default like's,
+            else the pack's default build.
+        job_id: the scheduler job ID, kept in benchmarks_provenance.
+        date: YYYY-MM-DD of the run; omit for today.
+        tag: id part, default from the model name.
+        notes: appended to the generated notes.
+        dry_run: build and validate the record, append nothing.
+    """
+    from hpc_codes import mlip_records
+    return mlip_records.record_from_run(facility, parsed, device, system, method, like, threads, gpus,
+                                        ranks, partition, node_type, build_id, job_id, date, tag, notes,
+                                        dry_run)

@@ -10,6 +10,7 @@
  "gap_compare": ["computed_gap", "gaps", "kpoints", "references"],
  "labels_compare": ["a_path", "b_path", "energy_key", "energy_mev", "force_rms_mev", "forces_key", "moment_key", "out_path", "overwrite", "pair", "tol"],
  "linker_orientation": ["dt_fs", "flip_deg", "index", "min_dwell_frames", "overwrite", "path", "reference_path", "same_deg", "specorder", "table_path"],
+ "md_restart_continuity": ["cons_jump_tol_ha", "cons_tol_ha", "energy_tol_ha", "leg1_ener", "leg1_pos", "leg2_ener", "leg2_pos", "pos_tol_ang", "restart_path", "step_start_val", "temp_tol_k"],
  "pdos_read": ["edge_threshold", "emax_ev", "emin_ev", "environment", "group_by", "groups", "out_path", "overwrite", "paths", "sigma_ev", "window_ev"],
  "sites_by_environment": ["frame", "h_cut", "metals", "out_path", "overwrite", "path", "rank_by", "slab_max", "top", "water_min"],
  "stage_energies": ["last_ps", "stage", "terms", "workdir"],
