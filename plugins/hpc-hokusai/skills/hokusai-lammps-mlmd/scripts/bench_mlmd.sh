@@ -30,6 +30,21 @@ START=$(date +%s)
 LIMIT=${BENCH_LIMIT_S:-3600}
 RUN_TIMEOUT=${RUN_TIMEOUT:-900}
 SRUN_OPTS=${SRUN_OPTS:---mpi=pmix --cpu-bind=cores --exact}
+# How one run starts is data (T8c): launch_plan sets BENCH_RUN and
+# BENCH_SCHED (the facility's scheduler row, hpc_codes/schedulers.py) in the
+# job's environment. BENCH_RUN is the row's launcher template, its {R} and {T}
+# per layout (see run_one); BENCH_SCHED=none/local means no launcher at all.
+# An older plan sets neither and the job only exports its own id: take that
+# row's launcher line then. Never a PATH probe for the launcher.
+if [ -n "${BENCH_RUN:-}" ]; then
+    RUN="${BENCH_RUN}"
+elif [ "${BENCH_SCHED:-}" = "none/local" ]; then
+    RUN=""
+elif [ -n "${SLURM_JOB_ID:-}" ]; then
+    RUN="srun ${SRUN_OPTS} --ntasks={R} --cpus-per-task={T}"
+else
+    RUN=""
+fi
 [ -d cases ] || { echo "no cases/ folder here ($(pwd))" >&2; exit 2; }
 CASES=${CASES:-$(cd cases && ls -d -- */ 2>/dev/null | tr -d /)}
 [ -n "${CASES}" ] || { echo "cases/ has no case folders" >&2; exit 2; }
@@ -46,9 +61,10 @@ run_one() {  # run_one <dir> <case> <layout> <copy> <copies> <ranks> <threads>
         nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 500 > "$d/gpumem.txt" 2>/dev/null &
         sampler=$!
     fi
+    local launch=${RUN}
+    launch=${launch//\{R\}/${R}}; launch=${launch//\{T\}/${T}}   # this layout's ranks/threads
     ( cd "$d" && OMP_NUM_THREADS=$T MKL_NUM_THREADS=$T timeout "$RUN_TIMEOUT" \
-        srun ${SRUN_OPTS} --ntasks="$R" --cpus-per-task="$T" "$LMP" -in in.lmp -log log.lammps \
-        -screen none 2> srun.err ) || ec=$?
+        ${launch} "$LMP" -in in.lmp -log log.lammps -screen none 2> srun.err ) || ec=$?
     if [ -n "$sampler" ]; then
         kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
         mem=$(sort -n "$d/gpumem.txt" 2>/dev/null | tail -1)

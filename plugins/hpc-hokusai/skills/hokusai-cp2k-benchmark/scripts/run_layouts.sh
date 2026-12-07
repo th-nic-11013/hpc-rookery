@@ -1,24 +1,30 @@
 # Helper for the CP2K layout benchmark; sourced by the stage scripts, do not run it.
-# Needs from the job script: BENCH (the benchmark folder, holding inputs/ and these
-# scripts), SLURM_JOB_ID, BENCH_START (epoch s when the job started) and
-# BENCH_LIMIT_S (the job's --time in seconds); from the stage script: STAGE.
+# Needs from the job script: BENCH (the benchmark folder, holding inputs and these
+# scripts), the job's run id (the scheduler's own when there is one; falls back to
+# BENCH_RUN_ID or local-$(date +%s) for a local run), BENCH_START (epoch s when the
+# job started) and BENCH_LIMIT_S (the job's --time in seconds); from the stage
+# script: STAGE. The id/path below is data from the facility's scheduler row
+# (hpc_codes/schedulers.py), filled in by cp2k_bench_input: every row names its
+# own job id variable, so no run line ever guesses one or probes for a launcher.
 #
 #   run_layout <input.inp> <ranks> <threads> <rep> <timeout_s>
-# Runs one CP2K step in ${BENCH}/runs/${SLURM_JOB_ID}/${STAGE}/<input>_<R>x<T>_r<rep>/
-# and appends "input ranks threads rep exit wall_s" to status.tsv in the stage folder.
-# Returns 0 only if the launcher exited 0 and cp2k.out has PROGRAM ENDED. 124: the
-# timeout killed it. 125: not started, because the job had too little time left for it.
-# Multi-node jobs export BENCH_NODES=N: the R ranks are then spread evenly, R/N per
-# node (R must be a multiple of N), with the same per-node binding.
-# The launcher is the facility's (pack value CP2K_BENCH_LAUNCH), with {R} ranks in all,
-# {T} threads per rank, {N} nodes, {RPN} ranks per node and {NODEOPT} (srun's
-# --nodes/--ntasks-per-node pair on a multi-node step, empty on one node) filled in.
+# Runs one CP2K step in a runs/<job-id>/<stage>/... folder of the same id, and
+# appends "input ranks threads rep exit wall_s" to status.tsv in the stage folder.
+# Returns 0 only if the cp2k step exited 0 and cp2k.out says PROGRAM ENDED. 124:
+# the timeout killed it. 125: not started, little job time left. Multi-node jobs
+# export BENCH_NODES=N (R ranks spread evenly, R/N per node). The launcher is
+# the facility's CP2K_BENCH_LAUNCH, its {R} ranks, {T} threads, {N} nodes, {RPN}
+# ranks per node and {NODEOPT} (srun's --nodes/--ntasks-per-node, or empty)
+# filled in per layout.
 #
 #   stage_fail <message>
 # Ends the stage with exit 1; the job script then stops before the next stage.
 
 BENCH=${BENCH:?export BENCH (the benchmark folder) in the job script}
-STAGEDIR=${BENCH}/runs/${SLURM_JOB_ID:?run inside the Slurm job}/${STAGE:?set STAGE first}
+# Job id: the scheduler's own name for it, always (data: schedulers.py row).
+# Usual rows the table knows: Slurm's own id, PBS's, Grid Engine's JOB_ID,
+# PJM's, Bridge's, or BENCH_RUN_ID (local run, fallback local-$(date +%s)).
+STAGEDIR=${BENCH}/runs/[[SCHED_RUN_DIR]]/${STAGE:?set STAGE first}
 PY="/usr/bin/python3.12 -I ${BENCH}/parse_bench.py --cores=112"
 BENCH_LAUNCH='srun --mpi=pmix --ntasks={R} --cpus-per-task={T} {NODEOPT} --cpu-bind=verbose,cores --distribution=block:block'
 mkdir -p "${STAGEDIR}"

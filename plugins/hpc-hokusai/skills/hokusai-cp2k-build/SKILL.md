@@ -23,16 +23,48 @@ Builds are `software_registry` records, read and written through
 ## Contract
 
 - **Reads:** `software_registry` (which builds exist, which is the default,
-  which job script to start from).
+  which job script to start from), `machine_probe` (the machine's facts).
 - **Writes:** `software_registry`, one record per finished build (user
   scope: install paths are personal).
-- **Tools:** `cp2k_check_build`, `run_command_on_cluster` (read files,
-  `--dry-run`, downloads), `fs_view`, `submit_job`, `get_job_status`, `fs_tail`, and
-  `hokusai-records` locally.
+- **Tools:** `machine_probe`, `prep_plan`, `prep_install`, `cp2k_check_build`,
+  `run_command_on_cluster` (read files, `--dry-run`, downloads), `fs_view`,
+  `submit_job`, `get_job_status`, `fs_tail`, and `hokusai-records` locally.
 - **Preconditions:** the user's go-ahead for each job, with its cost.
 - **Done when:** `cp2k_check_build` returns `ok`, the tests of procedure step 8
   pass, and the build is appended to `software_registry`; or the failure is
   reported with its log lines.
+
+## The method (same for every code and machine)
+
+**1. Probe the machine** — `machine_probe(facility="hokusai")`: read-only
+hardware/toolchain/scheduler facts + offline records.
+
+**2. Plan the install route** — `prep_plan(facility="hokusai", code="cp2k",
+machine=<the machine dict>)`. A route table (data, not facility code) chooses
+conda-forge or a toolchain-script or cmake or spack, and writes a signed plan
+(the command, where to run it, cores, time, disk, download size, why). Show the
+plan's notice to the user and wait for their one yes.
+
+**3. Only on the user's yes**: `prep_install(facility="hokusai", plan=<that
+plan>)` — run the plan's script once (edited/old/used plans are refused).
+**Kairo E0 does not call this automatically (D1: builds are the human's
+decision).**
+
+**4. Build** — follow the route (toolchain-script / cmake from
+references/procedure.md; conda-forge = one env). Fix site bugs as they come
+(step 5 of procedure.md); every fix is a line in `facility.md`, not in the
+procedure.
+
+**5. Check** — `cp2k_check_build(facility="hokusai")` (env script, binary
+path from the record's `exe_path`, ldd, version, cp2kflags), then the
+procedure's tests (step 8: H2O-32 smoke, the regtest levels in
+records_from_build's test_status.level).
+
+**6. Record** — `records_from_build` (build log + check result) appends one
+`software_registry` record: build_id, facility, code, version, variant (the
+record follows the proposed widened schema), toolchain, install_path, exe_path,
+env_script, test_status, default, date — the only way later steps find the
+binary.
 
 ## 1. Look for an existing build first
 

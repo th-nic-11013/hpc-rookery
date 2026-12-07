@@ -45,11 +45,17 @@ done
 
 source "${CP2K_ENV}"
 command -v cp2k.psmp > /dev/null || { echo "cp2k.psmp not on PATH after ${CP2K_ENV}"; exit 1; }
-echo "=== $(date) job ${SLURM_JOB_ID} on $(hostname)"; lscpu | grep -E "^NUMA node[0-9]"
+# The run id: the scheduler's job when there is one, else BENCH_RUN_ID or
+# local-$(date +%s) on a no-scheduler machine (LocalBackend) — filled from
+# the facility's scheduler row (hpc_codes/schedulers.py) by cp2k_bench_input,
+# never guessed here.
+[[SCHED_ID_SETUP]]
+export BENCH_RUN_ID="${RUN_ID}"
+echo "=== $(date) job ${RUN_ID} on $(hostname)"; lscpu | grep -E "^NUMA node[0-9]"
 
 summary() {
     echo "=== $(date) summary"
-    /usr/bin/python3.12 -I ${BENCH}/parse_bench.py --cores=112 ${BENCH}/runs/${SLURM_JOB_ID}/stage*
+    /usr/bin/python3.12 -I ${BENCH}/parse_bench.py --cores=112 ${BENCH}/runs/${RUN_ID}/stage*
 }
 
 for STAGE in stage1_smoke stage2_scan stage3_validate; do
