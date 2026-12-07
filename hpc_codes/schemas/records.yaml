@@ -61,10 +61,12 @@ record_types:
           exe:
             type: "enum[psmp|ssmp|popt|sopt|std|gam|ncl|other]"
             required: true
-            doc: "binary flavour, allowed per code: CP2K psmp|ssmp|popt|sopt (cp2k.<exe>), VASP std|gam|ncl (vasp_<exe>); `other` for an unusual one, and the only value for any other code"
+            doc: "binary flavour, allowed per code: CP2K psmp|ssmp|popt|sopt (cp2k.<exe>), VASP std|gam|ncl (vasp_<exe>); `other` for an unusual one (LAMMPS's lmp_mpi, MACE's venv, any non-flavoured binary)"
             per_code:
               cp2k: {type: "enum[psmp|ssmp|popt|sopt|other]"}
               vasp: {type: "enum[std|gam|ncl|other]"}
+              lammps: {type: "enum[other]"}
+              mace: {type: "enum[other]"}
               "*":  {type: "enum[other]"}
           target:   {type: "enum[cpu|gpu]", required: true}
           libs:     {type: "list[str]", required: false, doc: "enabled libraries, e.g. the cp2kflags line"}
@@ -73,12 +75,12 @@ record_types:
       exe_path:     {type: str, required: false, doc: "the binary or entry point to run, with ~ for home. Check_build tools read this instead of a hard-wired bin/<exe>; when absent they fall back to install_path/bin/<conventional name>"}
       env_script:   {type: str, required: true, doc: "file to source before running"}
       data_dir:     {type: str, required: false, doc: "the build's data folder (basis sets, potentials, dftd3.dat), with ~ for home. Skills pass it to input generators"}
-      build_system: {type: "enum[toolchain-script|make|cmake]", required: false, doc: "how the code itself was built (CP2K: toolchain-script = build_cp2k.sh, make = Makefile + arch/, cmake = CMake by hand). A new build starts from the job script of a build with the same value"}
+      build_system: {type: "enum[toolchain-script|make|cmake|conda|pip|uv|spack|rpm]", required: false, doc: "how the code itself was built (CP2K: toolchain-script = build_cp2k.sh, make = Makefile + arch/, cmake = CMake by hand; conda/pip/uv/spack/rpm for env-style installs). A new build starts from the job script of a build with the same value"}
       build_job_id: {type: str, required: false, doc: "scheduler job ID of the successful build"}
       test_status:
         required: true
         fields:
-          level:    {type: "enum[none|smoke|two-node|regtest-smoke|regtest]", required: true, doc: "highest test that was run"}
+          level:    {type: "enum[none|import|version|smoke|h2o-32|two-node|regtest-smoke|regtest]", required: true, doc: "highest test that was run. none = not tested; import = python imports work (MACE envs); version = the binary starts and reports its version; smoke = the tiny per-code case (H2O-32 for CP2K, LJ for LAMMPS); h2o-32 = the CP2K water reference; two-node = a two-node run; regtest-smoke, regtest = CP2K's suite levels"}
           result:   {type: "enum[pass|fail|partial]", required: true}
           detail:   {type: str, required: false, doc: "counts and tolerances, e.g. '5546/5546 correct'"}
           job_ids:  {type: "list[str]", required: false}
