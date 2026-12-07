@@ -13,9 +13,9 @@ again from there).
 
 ## 1. Probe (read-only)
 
-`machine_probe(facility="hokusai")`: `arch` (aarch64 vs x86_64 picks the
-platform wheel), `gpu_cuda` and `driver` (picks the torch CUDA build),
-`tools.uv` (present?), `tools.conda` (present?), `disk_free_gb`.
+`machine_probe(facility="hokusai")`: `arch` (aarch64 or x86_64), `gpu_cuda` and
+`gpus[].driver` (the torch CUDA build), `toolchain.uv`, `toolchain.conda.path`,
+`disk_free_mb`. `references/lessons.md`: what real installs taught; read it first.
 
 ## 2. Plan
 
@@ -25,7 +25,7 @@ prep_plan(facility="hokusai", code="mace", machine=<the machine dict>)
 
 Route table `hpc_codes/routes/mace.yaml`:
 - `uv-torch-by-cuda-and-arch` (aarch64, uv on PATH): the DGX Spark route
-  (uv venv, torch by probe's CUDA, fpsample required).
+  (uv venv, fpsample required).
 - `uv-torch-x86` (x86_64, uv on PATH): the normal route.
 - `conda-mace-gpu` (conda present, x86_64): the leapfrog/verlet `mace-basic`
   pattern (conda env named `mace-gpu`).
@@ -40,9 +40,10 @@ Do **not** call `prep_install` yourself (D1) — install is the human's yes.
 - **fpsample is required**, not optional: without it MACE silently falls back
   to random selection (HOKUSAI lesson). The plan shows it inside the install
   command; never leave it out.
-- Torch is installed **by arch + CUDA** from the probe (`torch` with the
-  matching `+cu…` index for x86_64, the aarch64 wheel on arm). This is the
-  fixed rule from the notes; no glew guessing.
+- Torch must match the arch and the probe's CUDA. **The route scripts do not
+  choose it**: they install the default `torch` wheel. Check
+  `torch.cuda.is_available` after the install, and when the default is wrong,
+  say so and leave the CUDA index to the user.
 - cueq stays optional (a metatomic/cueq overlay venv is not in the registry
   yet — hidden install H2; see the PROPOSAL for the test levels).
 
@@ -57,5 +58,5 @@ path from the record (no hard-wired `bin/...`) — the same rule as
 ## 5. Record
 
 One `software_registry` record with `code: "mace"`, `variant.exe` recording the
-env path, `test_status.level: "import"`. Anything later (mace-ft training,
+env path, `test_status.level: "import"` (what `mace_smoke_build` earns). Anything later (mace-ft training,
 mace-eval) reads the record, not a path from this skill.

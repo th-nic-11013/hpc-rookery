@@ -9,18 +9,17 @@ Every tool call uses `facility="{{SLUG}}"`. Same method as `{{SLUG}}-cp2k-build`
 probe → plan → the user's yes → build → check → record. The user's yes is
 required before each job or install; state the cost first.
 
-`references/routes.md`: the available routes and how the machine `machine` facts
-of `machine_probe` select one (that file is data-driven matches plugged into
-`prep_plan`; do not guess the facility). `references/lessons.md`: the lessons
-from real builds, per route.
+The routes are data (`hpc_codes/routes/lammps.yaml`) that `prep_plan` matches
+against `machine_probe`'s facts. `references/lessons.md` holds what real builds
+taught: **read it before building.**
 
 ## 1. Probe (read-only)
 
-`machine_probe(facility="{{SLUG}}")` — the hardware, toolchain and CUDA facts,
-no writes. The key fields for this code:
-`torch` (from the environment that will hold the build), `nvcc` (whether a CUDA
-toolkit is present), `cuda` (the driver's CUDA version — choose the torch build
-from this), `tools.cmake`, `tools.compiler`.
+`machine_probe(facility="{{SLUG}}")`: no writes. The fields that matter here:
+`toolchain.nvcc` (is a CUDA toolkit there?), `gpu_cuda` and `gpus` (the torch
+build must match), `toolchain.cmake`, `toolchain.mpi`, `toolchain.fc`,
+`toolchain.binutils`. The probe does not look inside a venv: read torch's
+version from the environment that will hold the build.
 
 ## 2. Plan (`prep_plan`) — no install yet
 
@@ -35,33 +34,17 @@ notice to the user and stop until they say yes to `prep_install` with that plan.
 
 Do **not** call `prep_install` yourself (D1: builds are the human's decision).
 
-## 3. The three known routes (as data — never hard-code the facility)
+## 3. The routes
 
-### `cmake-torch-from-venv` (source build)
+- `cmake-torch-from-venv` (source build): libtorch from the venv's `torch`, never
+  a system libtorch, and `CUDAToolkit_ROOT` set. The script needs `CUDA_HOME`, the
+  source at `$INSTALL/src/lammps` and an activated venv, and stops without them.
+  It has not been run as written. Add `-mno-avx512fp16` only when the assembler is
+  too old for the compiler (`no such instruction: vmovw`).
+- `conda-forge-lammps-metatomic`: the fallback; it brings its own libtorch.
 
-- libtorch comes from the installed `torch` Python package
-  (`torch.utils.cmake_prefix_path`), not from a system libtorch. This is the
-  HOKUSAI lesson.
-- `CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON` and `CUDAToolkit_ROOT` must be set
-  (the second is what the HOKUSAI tutorial missed and it failed at link time).
-- `-mno-avx512fp16` is only for old binutils (≤ 2.38, HOKUSAI's toolchain-era
-  problem). Add it **only** when the probe's binutils is old; do not add it
-  unconditionally (verlet's binutils 2.38, DGX Spark's 2.42 do not need it on
-  modern x86_64 — this is why it goes in the route table as a when-clause,
-  not in the procedure).
-- `pair_style metatomic` for the check; the GPU binary still runs `device cuda`
-  on H100-class hardware without Kokkos (the HOKUSAI CPU build runs on GPU).
-
-### `conda-forge-lammps-metatomic` (fallback)
-
-conda-forge ships `lammps-metatomic`; this is the only route when there is no
-Fortran compiler or no MPI (the verlet lesson: the conda package was the working
-fallback after the CMake build hit the CUDA toolkit wall).
-
-### `toolchain-script`
-
-Not a route for LAMMPS (there is no CP2K-style toolchain script); it is in the
-table only if a facility provides its own build script (e.g. fugaku-build).
+A plan whose `target` is `job` is not run by `prep_install`: submit its script
+as a job, with the user's yes.
 
 ## 4. Check (`lammps_check_build`)
 
@@ -80,8 +63,8 @@ the binary from the record.
 Append to `software_registry` (the `{{SLUG}}-records` skill) when the check
 passes: `build_id`, `facility`, `code` (="lammps"), `version`, `variant`
 (exe, target, libs, package list), `toolchain`, `install_path`, `env_script`,
-`test_status` (level from the proposed widened levels, see the PROPOSAL
-commit — do not invent a new shape). The record is the only way later steps
+`test_status` (the highest test that ran: `lammps_smoke_build` earns `smoke`;
+`records_from_build` writes the record). The record is the only way later steps
 find the binary.
 
 ## 6. When nothing matches: blocked by hand

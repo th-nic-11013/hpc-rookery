@@ -9,11 +9,12 @@ Every tool call uses `facility="hokusai"`. Preview each command and job
 spec and wait for the user's permission (`hokusai-remote-command`). A
 build job spends the project's core time, so state its cost first.
 
-This file is the entry point. The method is in three references:
+This file is the entry point. The method is in four references:
 - `references/procedure.md`: the build procedure, steps 1 to 9, for any
   CP2K release on any Slurm machine. **Read it in full before building.**
 - `references/versions.md`: what differs between CP2K releases (build
   system, toolchain defaults, test reference energies).
+- `references/routes.md`: lessons per install route and machine.
 - `references/facility.md`: the HOKUSAI BigWaterfall2 (HBW2) values: modules, flags,
   the site fixes, failures seen here, build times.
 
@@ -45,15 +46,15 @@ conda-forge or a toolchain-script or cmake or spack, and writes a signed plan
 (the command, where to run it, cores, time, disk, download size, why). Show the
 plan's notice to the user and wait for their one yes.
 
-**3. Only on the user's yes**: `prep_install(facility="hokusai", plan=<that
-plan>)` — run the plan's script once (edited/old/used plans are refused).
-**Kairo E0 does not call this automatically (D1: builds are the human's
+**3. Only on the user's yes**: a plan whose `target` is `local` or `login` runs
+with `prep_install(facility="hokusai", plan=<that plan>)`, once (edited, old and
+used plans are refused). A `job` plan is not run by `prep_install`: build in a
+job (step 4). **Kairo E0 never calls `prep_install` (D1: builds are the human's
 decision).**
 
-**4. Build** — follow the route (toolchain-script / cmake from
-references/procedure.md; conda-forge = one env). Fix site bugs as they come
-(step 5 of procedure.md); every fix is a line in `facility.md`, not in the
-procedure.
+**4. Build** — follow `references/procedure.md` (conda-forge: one env). Fix site
+bugs as they come (step 5 of procedure.md); every fix is a line in
+`facility.md`, not in the procedure.
 
 **5. Check** — `cp2k_check_build(facility="hokusai")` (env script, binary
 path from the record's `exe_path`, ldd, version, cp2kflags), then the
