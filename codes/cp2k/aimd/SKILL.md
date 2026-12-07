@@ -22,8 +22,9 @@ give the core-hour estimate before every submission.
   `submit_job`, `get_job_status`, `cancel_job`, `fs_tail` / `fs_view`,
   `fs_download`, `cp2k_parse_output` (the hyogo server: finished, SCF per
   step, steps done, time per step), `cp2k_record_from_run` (the timing
-  record); for analysis, `trajectory_rdf`, `trajectory_msd` and
-  `trajectory_vdos` (yagura, on the downloaded files).
+  record); for analysis, `framework_check`, `trajectory_rdf`,
+  `trajectory_msd` and `trajectory_vdos` (yagura, on the downloaded
+  files).
 - **Preconditions:** the prerequisites below, and the user's approval of
   the core-hour estimate for every segment.
 - **Done when:** each segment ended cleanly (SCF converged, conserved
@@ -207,6 +208,16 @@ many small ones.
 `fs_download` `<PROJECT>-pos-1.xyz` (and `-1.ener`) from the run directory,
 then use the yagura tools on the local copy:
 
+- Framework intact? `framework_check(path, reference_path=<the optimised
+  start structure, extxyz>, dt_fs=..., index="<first production frame>:")`
+  checks every frame against the start: broken or new bonds, proton
+  transfer, metal-O excursions. Never `structure_check` on MD frames: it
+  is for one static structure, and thermal C-H and O-H vibration trips its
+  `short_xh`. `framework_check` needs a cell on each frame (`Lattice=`):
+  an extxyz trajectory has one; CP2K's `-pos-1.xyz` has none and is
+  refused, so for it the RDF below is the bonding check.
+  (`trajectory_monitor` is the same check with thermo triggers, for LAMMPS
+  runs: it reads `log.lammps`, `{{SLUG}}-lammps-mlmd`.)
 - `trajectory_rdf(path, pairs=["Zr-O", "O-H"], cell=..., frames="<first production frame>:")`:
   first-shell distances and coordination numbers, a quick check that the
   bonding survived (e.g. the expected metal coordination, no lost O-H).

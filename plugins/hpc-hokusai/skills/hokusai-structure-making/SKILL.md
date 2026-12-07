@@ -30,7 +30,7 @@ Isolated molecules get a box too.
 | `cif_inspect` tool (sites and occupancies of a CIF; yagura) | ASE in the yagura server | the user's machine |
 | `scripts/to_extxyz.py`, `scripts/inspect_cif.py` (the same, by hand) | ASE | the user's machine |
 | `examples/build_uio66.py` (worked MOF build) | ASE, spglib | the user's machine |
-| `structure_check` tool (checks; the yagura server) | nothing | the user's machine, on a local file |
+| `structure_check` tool (checks one static structure; the yagura server). MD frames go to `framework_check` / `trajectory_monitor` instead: thermal C-H trips `short_xh` | nothing | the user's machine, on a local file |
 | `scripts/geomcheck.py` (the same checks, by hand) | numpy | anywhere, including the HOKUSAI BigWaterfall2 (HBW2) login node: `/usr/bin/python3.12 -I geomcheck.py x.xyz` |
 | `cp2k_kinds` (rookery) + `cp2k_make_subsys` (hyogo) (CP2K &SUBSYS) | nothing | kinds on the login node, the file on the user's machine; see `cp2k/cp2k.md` |
 | `structure_stretch_xh` tool (X-H bond lengths; yagura) | nothing | the user's machine |
