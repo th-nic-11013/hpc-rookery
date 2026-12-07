@@ -10,11 +10,19 @@ The signing is env.py's own (one key, G95), so a plan, once signed, cannot be
 edited, and each plan is one use. prep_install is the sole way this package
 writes anything.
 
+Where a plan runs, it runs exactly where the plan says (the signed `target`):
+"local" runs on this machine's shell; "login" runs on the facility's login
+node through run_command(facility, ...) — never here; "job" is never run by
+prep_install at all (submit it through S3 / submit_job). Nothing runs before
+the plan's target is honoured.
+
 This module never marks a plan used before the plan's signature verifies,
-never accepts a plan it did not sign, and never touches an unrequested path.
+never accepts a plan it did not sign, never runs a cluster plan on the local
+machine, never submits a job, and never touches an unrequested path.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -24,6 +32,7 @@ from pathlib import Path
 
 import yaml
 
+from hpc_agent_core.middleware import run_command
 from hpc_codes import env
 
 PREFIX = "g95p.v1"
@@ -122,6 +131,10 @@ def plan(facility: str, code: str, machine: dict, target: str = "local",
     if match is None:
         match = table.get("fallback") or {"route": "hand", "blocked": "no route matched the probe",
                                           "script": None, "why": "no known route for this machine"}
+    # the route table is data: when a route says where it runs (`where: job/`
+    # login/local) that is the plan's target, always. `target` is only the
+    # caller's default for routes that don't say (and the fallback).
+    target = match.get("where") or target
     ver = table.get("version_hint") or code
     cores = match.get("cores") or 1
     script = match.get("script")
@@ -175,6 +188,13 @@ def _valid(body: dict) -> bool:
     return isinstance(sig, str) and sig.startswith(PREFIX + ".") and hmac.compare_digest(_sign(body), sig)
 
 
+def script_sha256(script: str) -> str:
+    """What prep_install will run, hashed: every line of the plan's script,
+    exactly as it is signed. The notice quotes this so the human's yes covers
+    the text that runs, not a one-line summary of it."""
+    return hashlib.sha256(script.encode()).hexdigest()
+
+
 def _notice(body: dict) -> str:
     """The one-paragraph notice the human sees before their yes."""
     lines = [f"Install route for {body['code']} {body['version']} on {body['facility']}: "
@@ -209,7 +229,12 @@ def install(facility: str, body: dict) -> dict:
     have been given). Each plan is one use: a second attempt needs a new
     plan and a new yes. Edited, old, used or un-signed plans are refused.
 
-    Returns {ok, ran, exit_code, seconds, output_tail, after}.
+    Where it runs is the plan's own signed `target`, never a hidden choice:
+    "local" runs here, in a local bash; "login" runs on `facility`'s login
+    node through run_command; "job" is refused — a job is submitted through
+    S3 / submit_job, not from an install (prep_install never submits).
+
+    Returns {ok, ran, ran_on, exit_code, seconds, output_tail, after}.
     """
     if not isinstance(body, dict):
         raise ValueError("plan must be the plan object prep_plan returned, unchanged")
@@ -231,16 +256,42 @@ def install(facility: str, body: dict) -> dict:
     if signed["signature"] in _used():
         raise ValueError("prep_install refused: this plan was already used (one plan per install attempt, "
                          "each with its own yes); run prep_plan again for a new plan")
-    _mark_used(signed["signature"])
-    t0 = time.time()
     body_script = signed.get("script") or ""
     if not body_script:
         raise ValueError("prep_install refused: the plan has no command to run (route 'hand')")
-    out = subprocess.run(["bash", "-lc", body_script], capture_output=True, text=True,
-                         timeout=RUN_TIMEOUT_S)
-    text = out.stdout + out.stderr
-    return {"ok": out.returncode == 0, "ran": body_script.splitlines()[0], "exit_code": out.returncode,
-            "seconds": round(time.time() - t0, 1),
+    target = signed.get("target")
+    if target == "job":
+        raise ValueError("prep_install refused: this plan runs in a job (target 'job'); prep_install "
+                         "never submits a job — submit it through S3 / submit_job, then let the job "
+                         "run the script (the plan is signed for a job: cores, time and disk are its "
+                         "request, not a local run)")
+    if target not in ("local", "login"):
+        raise ValueError(f"prep_install refused: the plan's target is {target!r} (expected "
+                         "'local', 'login' or 'job'); run prep_plan again with the target you mean")
+    if target == "login":
+        # the facility must be configured first (unconfigured stops before
+        # SSH, and before the plan is burned: a yes was never the whole issue)
+        from hpc_agent_core import config
+        config.require_facility_configuration(facility)
+    _mark_used(signed["signature"])
+    t0 = time.time()
+    if target == "local":
+        # this machine's own shell: the plan said "local", so it runs here.
+        out = subprocess.run(["bash", "-lc", body_script], capture_output=True, text=True,
+                             timeout=RUN_TIMEOUT_S)
+        text = out.stdout + out.stderr
+        exit_code = out.returncode
+        ran_on = "local bash on this machine"
+    else:
+        # "login": the facility's login node, never the local shell.
+        try:
+            text = run_command(facility, f"( {body_script} ) </dev/null 2>&1", timeout=RUN_TIMEOUT_S)
+            exit_code = 0
+        except RuntimeError as e:
+            text, exit_code = str(e), 1
+        ran_on = f"{facility} login node (via run_command)"
+    return {"ok": exit_code == 0, "ran": body_script.splitlines()[0], "ran_on": ran_on,
+            "exit_code": exit_code, "seconds": round(time.time() - t0, 1),
             "output_tail": text.strip().splitlines()[-40:],
             "notes": ("the machine facts were taken from the prep_plan's own probe; "
                       "re-run machine_probe after the build if the route needs a follow-up check")}

@@ -99,6 +99,9 @@ def prep_plan_suggests_and_prep_install_runs_once():
             body = dict(p)
             body["script"] = "echo T2-ran-from-a-prep-plan"
             body["blocked"] = None
+            # a local run needs a plan whose target is local (the route's `where`
+            # is signed in the plan; see prep_install_runs_where_the_plan_says)
+            body["target"] = "local"
             # the test signs what it hands over, exactly as prep_plan does:
             # a plan is valid only with prep_plan's own signature over its content
             body["signature"] = prep._sign(body)
