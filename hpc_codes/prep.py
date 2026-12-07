@@ -196,15 +196,20 @@ def script_sha256(script: str) -> str:
 
 
 def _notice(body: dict) -> str:
-    """The one-paragraph notice the human sees before their yes."""
+    """The notice the human sees before their yes.
+
+    Shows the whole script (every line, not just the first), its sha256 and
+    the plan's target, so the human approves exactly what runs and where."""
     lines = [f"Install route for {body['code']} {body['version']} on {body['facility']}: "
              f"{body['route']} ({body.get('route_id') or 'fallback'})"]
     if body.get("why"):
         lines.append(f"Why: {body['why']}")
     if body.get("script"):
-        lines.append(f"Command: {body['script'].strip().splitlines()[0]}")
         lines.append(f"Where: {body['target']} ({body['cores']} cores, {body.get('time_s')} s, "
                      f"{body.get('disk_mb')} MB disk, {body.get('download_mb')} MB download)")
+        lines.append(f"Script sha256: {script_sha256(body['script'])}")
+        lines.append("Script (every line; this is what runs):")
+        lines.append(body["script"].rstrip("\n"))
     if body.get("blocked"):
         lines.append(f"Blocked: {body['blocked']}")
     else:
