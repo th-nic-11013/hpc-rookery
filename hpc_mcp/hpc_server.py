@@ -31,6 +31,7 @@ import hpc_mcp  # noqa: F401 -- import for its side effect: registers every faci
 from hpc_agent_core.mcp_server import MCPServer
 
 from hpc_agent_core import config, middleware, submit_guard
+from hpc_agent_core.compute import node_check
 from hpc_agent_core.middleware import (
     download_file,
     quote_path,
@@ -377,9 +378,18 @@ def get_job_statuses(facility: str, job_ids: list[str]) -> list[Job]:
     """Status of several jobs, or — if job_ids is empty — every job the
     current user has touched in roughly the last two days (on a facility
     with Slurm accounting; otherwise just the live queue).
+
+    Black-hole node check (TG-AL29c): when several jobs on one node ended
+    (COMPLETED or FAILED) within a few seconds each, every such job gets
+    `meta_data["suspect_node"]` and a warning in `message`; the jobs sharing
+    a suspect_node are the set. COMPLETED is not proof the work ran: check
+    their outputs and resubmit with --exclude=<node>. Thresholds:
+    hpc_agent_core/compute/node_check.py (facility facts `job_checks`).
     (IRI: POST /api/v1/compute/status/{resource_id})"""
     backend = get_backend(facility)
-    return backend.get_statuses(job_ids) if job_ids else backend.get_recent_statuses()
+    jobs = backend.get_statuses(job_ids) if job_ids else backend.get_recent_statuses()
+    node_check.flag_black_hole_nodes(jobs, facility)
+    return jobs
 
 
 #: wait_for_jobs bounds: one call blocks at most WAIT_MAX_S, and polls the

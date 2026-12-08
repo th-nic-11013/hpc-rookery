@@ -46,6 +46,11 @@ def campaign_status(facility: str, root: str, layout: dict | None = None,
     plus "record_id" when record=true. wall_s is the last try's run time
     from file times (end file's mtime - .lastjob's mtime).
 
+    On a Slurm facility it also asks the scheduler for the frames' last
+    jobs (.lastjob, newest 200) and warns when several of them ended within
+    seconds on one node: a black-hole node (TG-AL29c), whose jobs can read
+    COMPLETED with nothing done. The warning names the node and the jobs.
+
     Args:
         facility: Facility slug, e.g. "hokusai". See get_facilities().
         root: the campaign folder on the cluster, absolute or under ~.
