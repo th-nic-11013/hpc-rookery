@@ -159,6 +159,13 @@ def command(root: str, lay: dict, queue: bool, max_frames: int) -> str:
     awk_begin = "BEGIN { " + "; ".join(f'{k} = ENVIRON["HPC_CAMPAIGN_{k}"]' for k in awk_vars) + " }\n"
     queue_part = ('if command -v squeue >/dev/null 2>&1 && Q=$(squeue -h -u "$USER" -o %A 2>/dev/null); then '
                   'echo QOK; for j in $Q; do echo "Q $j"; done; fi; ') if queue else ""
+    # black-hole node check (TG-AL29c): node and elapsed of the frames' last jobs, newest first
+    sacct_part = (
+        'if command -v sacct >/dev/null 2>&1; then '
+        f'LF={q(lay["lastjob_file"] or "")}; J=$(cat "${{frames[@]/%//$LF}}" 2>/dev/null | tr -cd "0-9_\\n" | sort -un '
+        f'| tail -n {NODE_CHECK_MAX_JOBS} | paste -sd, -); '
+        '[ -n "$J" ] && S=$(sacct -X -n -P -o JobID,State,Elapsed,NodeList -j "$J" 2>/dev/null) '
+        '&& { echo SOK; printf "%s\\n" "$S" | sed "s/^/S /"; }; fi; ')
     # LC_ALL=C: in a UTF-8 locale bash 3.2 (macOS), BSD find and some awks collate ranges, so the
     # default group_glob [A-Z]* also matched lowercase folders (logs/, hostfiles/) as groups.
     # LC_ALL, not LC_COLLATE, because a login shell's LC_ALL would override LC_COLLATE.
@@ -177,7 +184,8 @@ def command(root: str, lay: dict, queue: bool, max_frames: int) -> str:
         "if [ ${#frames[@]} -gt 0 ]; then "
         "{ printf 'D\\t%s\\n' \"${frames[@]}\"; "
         f"find \"${{frames[@]}}\" -mindepth 1 -maxdepth 1 \\( {names} \\) -printf 'F\\t%T@\\t%s\\t%p\\n' 2>/dev/null; }} "
-        f"| {env} awk {q(awk_begin + _AWK)}; fi; }} | gzip -c | base64"
+        f"| {env} awk {q(awk_begin + _AWK)}; " + (sacct_part if queue and lay["lastjob_file"] else "")
+        + "fi; } | gzip -c | base64"
     )
 
 
@@ -240,6 +248,30 @@ def _frame(path: str, f: list[str], lay: dict, now: int, queue: set | None, many
     return rec
 
 
+#: campaign_status asks the scheduler about at most this many distinct last jobs
+#: (newest ids first) for the black-hole node check.
+NODE_CHECK_MAX_JOBS = 200
+
+
+def _node_warnings(facility: str, sacct_lines: list[str] | None) -> list[str]:
+    """Black-hole node check (TG-AL29c) over the frames' last jobs (the
+    sacct lines the remote command read): one warning per node on which
+    several of them ended within seconds (hpc_agent_core/compute/node_check.py).
+    None (no accounting) checks nothing."""
+    if not sacct_lines:
+        return []
+    from hpc_agent_core.compute import node_check
+    from hpc_agent_core.models import Job, JobStatus, map_slurm_state
+    jobs = []
+    for line in sacct_lines:
+        p = line.split("|")
+        if len(p) >= 4 and p[0].strip():
+            jobs.append(Job(id=p[0].strip(), status=JobStatus(
+                state=map_slurm_state(p[1].strip()),
+                meta_data={"native_state": p[1].strip(), "elapsed": p[2].strip(), "nodes": p[3].strip()})))
+    return [f["warning"] for f in node_check.flag_black_hole_nodes(jobs, facility)]
+
+
 def status(facility: str, root: str, layout: dict | None = None, many_attempts: int = 2,
            limit: int = 40, record: bool = False, campaign: str | None = None,
            max_frames: int = 20000) -> dict:
@@ -259,12 +291,16 @@ def status(facility: str, root: str, layout: dict | None = None, many_attempts: 
     if lines and lines[0].startswith("HPC_CAMPAIGN_TOOMANY"):
         raise ValueError(f"{lines[0].split()[1]} frame folders under {root}, more than max_frames="
                          f"{max_frames}; raise max_frames or narrow group_glob")
-    now, queue, rows = None, None, []
+    now, queue, sacct, rows = None, None, None, []
     for line in lines:
         if line.startswith("NOW "):
             now = int(line.split()[1])
         elif line == "QOK":
             queue = set()
+        elif line == "SOK":
+            sacct = []
+        elif line.startswith("S ") and sacct is not None:
+            sacct.append(line[2:])
         elif line.startswith("Q ") and queue is not None:
             queue.add(line[2:].strip())
         elif line.startswith("R\t"):
@@ -286,6 +322,8 @@ def status(facility: str, root: str, layout: dict | None = None, many_attempts: 
     if queue is None and any(fr["state"] == "running" for fr in frames):
         warnings.append("the queue was not read (not a Slurm facility, or squeue failed): "
                         "a claim whose job has ended reads as running")
+
+    warnings += _node_warnings(facility, sacct)
 
     counts = {s: 0 for s in STATES}
     by_group = {}
