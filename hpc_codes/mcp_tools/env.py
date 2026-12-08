@@ -54,7 +54,8 @@ def env_install(facility: str, plan: dict) -> dict:
     plan's notice and ask). Refused when the plan or its notice was edited,
     is not from env_check, is blocked, is older than 24 h, or was used before: every
     install attempt is a new env_check plan and a new yes. A cluster plan
-    installs only into a recorded build's environment.
+    installs only into a recorded build's environment. The signature does
+    not stop an agent with shell access, which can read the key.
 
     Returns {"ok" (the command exited 0 and the re-check finds every
     package), "ran", "exit_code", "seconds", "output_tail" (last 40 lines),

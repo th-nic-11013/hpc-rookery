@@ -49,7 +49,7 @@
 - **Huang-Rhys factor** — a per-vibration number saying how strongly that vibration is shaken by an electronic transition; large values give a long vibrational progression in the band.
 - **Hybrid functional** — mixes a fraction of exact (Hartree–Fock) exchange into DFT exchange (PBE0, r²SCAN0: 25 %), which mainly fixes too-small band gaps.
 - **hybrid/overlay** — LAMMPS pair style that adds several potentials on the same atoms, e.g. MACE plus a D3 dispersion correction.
-- **Install plan** — what `env_check` writes for missing Python packages (what, where, how big, the exact command), signed with the G95 key so `env_install` runs it unchanged, once, after a human's yes.
+- **Install plan** — what `env_check` writes for missing Python packages (what, where, how big, the exact command), signed with the G95 key so `env_install` runs it unchanged, once, after a human's yes. `prep_plan` signs package installs the same way for `prep_install`. The signature stops a plan edited on the way, not an agent with shell access, which can read the key (accepted on single-user local machines).
 - **Job dependency (afterok)** — `sbatch --dependency=afterok:<id>` holds a job until job `<id>` ends with exit 0; a clean CP2K WALLTIME stop also counts, so the job script must check the earlier run converged.
 - **Joint file** — a shared file many gaps must edit (one big test file, a central server, a version number); joints are what make parallel work collide.
 - **kairo** — the stage runner for the hand-off: runs the S0–S5 loop over the five MCP servers, with gates, approvals, the soft monitor and decision records (`~/Downloads/research/kairo`).

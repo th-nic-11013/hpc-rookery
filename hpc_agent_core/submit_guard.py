@@ -26,7 +26,11 @@ unaffected. With it on:
   raise first) and the would-be script, submitting nothing (``dry_run``).
 
 This guards against an agent inventing a job, not against someone who can
-read the key file. It moves kairo's submit guard (kairo/agent.py) and
+read the key file. An agent with shell access as the same user can read it
+and sign anything: the guard does not stop that. The install plans
+(env_check, prep_plan) use the same key, with the same limit; on a
+single-user local machine that is accepted (decision 2026-12-08), and the
+harness's permission prompts are what stop a shell. It moves kairo's submit guard (kairo/agent.py) and
 worst-case budget (kairo/gates.py) into the tools, so every harness gets
 the same rule and needs only name-level permission rules.
 
