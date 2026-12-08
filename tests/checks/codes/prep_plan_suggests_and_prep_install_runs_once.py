@@ -28,6 +28,8 @@ def prep_plan_suggests_and_prep_install_runs_once():
     spark = _machine("dgx-spark-gb10")
     mac = _machine("mac-arm64")
     hokusai = _machine("hokusai-login")
+    # a machine whose CP2K route is a package one (conda, no compiler or brew)
+    conda_box = {**verlet, "toolchain": {**verlet["toolchain"], "fc": {}, "conda": {"path": "/opt/conda"}}}
     for m in (verlet, spark, mac, hokusai):
         for code in ("cp2k", "lammps", "mace"):
             p = server.prep_plan("test", code, m)
@@ -40,7 +42,7 @@ def prep_plan_suggests_and_prep_install_runs_once():
     assert p["route"] == "toolchain-script" and p["route_id"] == "toolchain-script", p
     assert "retrieve_package" in p["script"] or "toolchain" in p["script"], p["script"]
     assert p["cores"] == 32 and p["disk_mb"] == 15000 and p["download_mb"] == 2500
-    assert p["blocked"] is None and p["signature"].startswith("g95p.v1.")
+    assert p["work"] == "build" and p["blocked"] and p["signature"] is None, p
     assert "toolchain-script" in p["notice"] and "prep_install" in p["notice"]
 
     # DGX Spark (aarch64, no uv, no conda) -> blocked fallback for MACE (no installer)
@@ -66,8 +68,8 @@ def prep_plan_suggests_and_prep_install_runs_once():
     assert p["route"] == "toolchain-script", p["route"]
 
     # the plan is signed exactly as produced; any edit is refused
-    p = server.prep_plan("test", "cp2k", verlet)
-    assert p["signature"] and p["signature"].startswith(prep.PREFIX + ".")
+    p = server.prep_plan("test", "cp2k", conda_box)
+    assert p["work"] == "package" and p["signature"].startswith(prep.PREFIX + "."), p
 
     edited = dict(p)
     edited["cores"] = 100
@@ -131,7 +133,7 @@ def prep_plan_suggests_and_prep_install_runs_once():
     # an unconfigured facility stops before the cluster (a login-target plan:
     # any other refusal would hide a skipped configuration check)
     with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"HOME": tmp}), no_user_config("hokusai"):
-        p = server.prep_plan("hokusai", "cp2k", hokusai, target="login")
+        p = server.prep_plan("hokusai", "cp2k", conda_box, target="login")
         try:
             server.prep_install("hokusai", p)
         except RuntimeError as e:

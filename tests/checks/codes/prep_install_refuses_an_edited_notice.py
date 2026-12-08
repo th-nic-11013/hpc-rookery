@@ -29,7 +29,7 @@ def prep_install_refuses_an_edited_notice():
                 patch.object(prep, "run_command", fake_run_command):
             for facility, target in (("test", "local"), ("hokusai", "login")):
                 body = dict(server.prep_plan(facility, "cp2k", machine))
-                body.update(script=f"echo signed-script > {marker}", target=target, blocked=None)
+                body.update(script=f"echo signed-script > {marker}", target=target, blocked=None, work="package")
                 body["signature"] = prep._sign(body)
                 body["notice"] = prep._notice(body)
 

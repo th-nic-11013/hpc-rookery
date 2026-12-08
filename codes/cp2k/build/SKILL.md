@@ -42,18 +42,16 @@ hardware/toolchain/scheduler facts + offline records.
 
 **2. Plan the install route** — `prep_plan(facility="{{SLUG}}", code="cp2k",
 machine=<the machine dict>)`. A route table (data, not facility code) chooses
-conda-forge or a toolchain-script or cmake or spack, and writes a signed plan
-(the command, where to run it, cores, time, disk, download size, why). Show the
-plan's notice to the user and wait for their one yes.
+conda-forge, the toolchain script, CMake or Spack, and returns the script, where
+it would run, cores, time, disk, download size and why. Show the plan's notice.
 
-**3. Only on the user's yes**: a plan whose `target` is `local` or `login` runs
-with `prep_install(facility="{{SLUG}}", plan=<that plan>)`, once (edited, old and
-used plans are refused). A `job` plan is not run by `prep_install`: build in a
-job (step 4). **Kairo E0 never calls `prep_install` (D1: builds are the human's
-decision).**
+**3. A package route only (conda-forge), on the user's one yes**:
+`prep_install(facility="{{SLUG}}", plan=<that plan>)`, once (edited, old and used
+plans are refused). **A build route's plan is blocked: `prep_install` does not
+run builds yet.** Kairo E0 never calls `prep_install`.
 
-**4. Build** — follow `references/procedure.md` (conda-forge: one env). Fix site
-bugs as they come (step 5 of procedure.md); every fix is a line in
+**4. Build** — follow `references/procedure.md`, with the user's yes before each
+job. Fix site bugs as they come (step 5 of procedure.md); every fix is a line in
 `facility.md`, not in the procedure.
 
 **5. Check** — `cp2k_check_build(facility="{{SLUG}}")` (env script, binary

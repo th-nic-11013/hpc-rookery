@@ -2,7 +2,8 @@
 
 prep_plan (read-only) picks an install route for a code on a machine from the
 route table + the machine_probe facts and writes a signed plan.
-prep_install runs exactly that plan, once, after the human's yes (D1).
+prep_install runs exactly that plan, once, after the human's yes (D1), and
+only for package installs: a build route's plan is blocked (not run yet).
 Nothing is ever installed without that one yes; see hpc_codes/prep.py.
 """
 from hpc_codes import prep
@@ -19,10 +20,14 @@ def prep_plan(facility: str, code: str, machine: dict, target: str | None = None
     installs.
 
     Returns {"facility", "kind": "prep", "code", "version", "route",
-        "route_id", "target", "why", "script" (the exact command),
+        "route_id", "work" ("package" or "build"), "target", "why",
+        "script" (the exact command),
         "cores", "time_s", "disk_mb", "download_mb", "made",
         "blocked" (why a human must do it, or null), "signature" (null when
         blocked), "notice" (the text to show the human)}.
+
+    A build route's plan is always blocked and unsigned: show it, and leave
+    the build to the user.
 
     Plan the install only on the human's yes: show the notice, then call
     prep_install with this plan object unchanged.
@@ -43,7 +48,9 @@ def prep_plan(facility: str, code: str, machine: dict, target: str | None = None
 @_tool
 def prep_install(facility: str, plan: dict) -> dict:
     """Run one signed prep_plan's script, once. Needs the human's yes first
-    (a guarded tool: show the plan's notice and ask). Refused when the plan
+    (a guarded tool: show the plan's notice and ask). Runs package installs
+    only, never a build. The signature does not stop an agent with shell
+    access, which can read the key. Refused when the plan
     or its notice was edited, is not from prep_plan, is blocked, is older than 24 h, or
     was used before: every install attempt is a new prep_plan plan and a new
     yes (D1).

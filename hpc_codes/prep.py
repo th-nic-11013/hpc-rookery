@@ -1,14 +1,17 @@
 """prep_plan and prep_install: suggest an install route, and run one signed plan.
 
-What env.py does for pip packages, generalised to code builds and toolchain
-setups. The route tables (this package's routes/ folder; one YAML per code)
+What env.py does for pip packages, generalised to code installs: package
+installs run from a signed plan; builds get a plan to read, not to run
+(decision 2026-12-08: until each build route has run once). The route tables (this package's routes/ folder; one YAML per code)
 are data: a route is picked by matching the machine_probe facts, never by
 hard-coding a facility. Nothing is installed before the human says yes to
 prep_install with this plan (D1: builds stay human-paced).
 
 The signing is env.py's own (one key, G95), so a plan, once signed, cannot be
 edited, and each plan is one use. prep_install is the sole way this package
-writes anything.
+writes anything. The signature stops a plan edited between prep_plan and
+prep_install; it does not stop an agent with shell access, which can read the
+key (accepted for single-user local machines).
 
 Where a plan runs, it runs exactly where the plan says (the signed `target`):
 "local" runs on this machine's shell; "login" runs on the facility's login
@@ -43,6 +46,9 @@ RUN_TIMEOUT_S = 7200
 ROOT = Path(__file__).resolve().parent
 ROUTES_DIR = ROOT / "routes"
 TARGETS = ("local", "login", "job")
+#: decision 2026-12-08 (REVIEW.md D1): lift only when each build route has run once
+NO_BUILDS = ("prep_install does not run builds yet (no build route has been run once): the user builds "
+             "from this script and the code's build skill")
 
 
 def _now() -> str:
@@ -177,9 +183,12 @@ def plan(facility: str, code: str, machine: dict, target: str | None = None,
                   'INSTALL="$PREFIX"\n')
         script = header + script.replace("{version}", str(ver))
     what = match.get("route", "hand")
+    work = match.get("work") or "build"
     if what == "hand":
         blocked = match.get("blocked") or ("no route matched: a human decides the route "
                                            "(D1: builds are the human's decision)")
+    elif work != "package":
+        blocked = NO_BUILDS
     else:
         blocked = None
     body = {
@@ -189,6 +198,7 @@ def plan(facility: str, code: str, machine: dict, target: str | None = None,
         "version": ver,
         "route": what,
         "route_id": match.get("id"),
+        "work": work,
         "target": target,
         "why": match.get("why", ""),
         "script": script,
@@ -303,6 +313,9 @@ def install(facility: str, body: dict) -> dict:
     if signed["signature"] in _used():
         raise ValueError("prep_install refused: this plan was already used (one plan per install attempt, "
                          "each with its own yes); run prep_plan again for a new plan")
+    if signed.get("work") != "package":
+        raise ValueError(f"prep_install refused: it runs package installs only, and this plan is "
+                         f"{signed.get('work') or 'unmarked'!s} work. {NO_BUILDS}")
     body_script = signed.get("script") or ""
     if not body_script:
         raise ValueError("prep_install refused: the plan has no command to run (route 'hand')")

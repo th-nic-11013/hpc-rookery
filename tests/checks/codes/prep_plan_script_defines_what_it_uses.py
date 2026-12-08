@@ -19,7 +19,7 @@ def prep_plan_script_defines_what_it_uses():
                                       .read_text().splitlines())
         for code in ("cp2k", "lammps", "mace"):
             p = server.prep_plan("test", code, machine)
-            if p["blocked"]:
+            if not p["script"]:
                 continue
             head = p["script"].splitlines()[:4]
             assert head[0] == "set -eu" and head[1] == f"JOBS={p['cores']}", (name, code, head)

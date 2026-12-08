@@ -38,6 +38,7 @@ def prep_install_runs_where_the_plan_says():
                 body = dict(server.prep_plan(facility, "cp2k", verlet))
                 body["script"] = script
                 body["blocked"] = None
+                body["work"] = "package"
                 body["target"] = target
                 body["signature"] = prep._sign(body)
                 body["notice"] = prep._notice(body)
@@ -98,13 +99,13 @@ def prep_install_runs_where_the_plan_says():
                 assert rejected["signature"] not in prep._used()
             assert prep._used() == used_before
 
-            # a build on a cluster is a job plan (see prep_target_comes_from_the_facts)
+            # a build on a cluster is a job plan, and a blocked one (builds are not run yet)
             job_plan = server.prep_plan("hokusai", "cp2k", hokusai)
-            assert job_plan["target"] == "job", job_plan
+            assert job_plan["target"] == "job" and job_plan["blocked"], job_plan
             try:
                 server.prep_install("hokusai", job_plan)
             except ValueError as e:
-                assert "submit_job" in str(e), e
+                assert "does not run builds" in str(e), e
             else:
                 raise AssertionError("a job route's plan ran from prep_install")
         finally:

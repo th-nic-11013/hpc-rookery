@@ -33,7 +33,8 @@ Route table `hpc_codes/routes/mace.yaml`:
   (the DGX Spark lesson: `uv` must be installed first, in `~/.local/bin`; no
   sudo needed).
 
-Do **not** call `prep_install` yourself (D1) — install is the human's yes.
+These are package routes, so `prep_install` can run the plan, once, on the user's
+yes. Do **not** call it without that yes (D1).
 
 ## 3. Route requirements that must not regress
 

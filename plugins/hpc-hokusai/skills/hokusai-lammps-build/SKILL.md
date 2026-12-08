@@ -30,7 +30,8 @@ prep_plan(facility="hokusai", code="lammps", machine=<the machine dict>)
 Reads `hpc_codes/routes/lammps.yaml`, matches the first route whose `when`
 holds, and returns a signed plan (`route`, `script`, `cores`, `time_s`,
 `disk_mb`, `download_mb`, `why`, `blocked`, `signature`, `notice`). Show the
-notice to the user and stop until they say yes to `prep_install` with that plan.
+notice to the user. Only a package route (conda-forge) can then run through
+`prep_install`, on their yes; a source build's plan is blocked.
 
 Do **not** call `prep_install` yourself (D1: builds are the human's decision).
 
@@ -43,8 +44,8 @@ Do **not** call `prep_install` yourself (D1: builds are the human's decision).
   too old for the compiler (`no such instruction: vmovw`).
 - `conda-forge-lammps-metatomic`: the fallback; it brings its own libtorch.
 
-A plan whose `target` is `job` is not run by `prep_install`: submit its script
-as a job, with the user's yes.
+`prep_install` does not run builds yet: the user builds from the script and
+`references/lessons.md`, in a job where the plan says `job`.
 
 ## 4. Check (`lammps_check_build`)
 

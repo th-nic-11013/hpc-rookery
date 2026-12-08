@@ -3,6 +3,7 @@
 # `when` clause holds wins. Never `if facility == ...` in code.
 # `work` is what the route does (build or package); where it runs comes from
 # the facility and machine facts (prep._target), never from the route.
+# prep_install runs `package` routes only; a `build` route is a script to read.
 schema_version: 1
 code: cp2k
 version_hint: "2026.2"
