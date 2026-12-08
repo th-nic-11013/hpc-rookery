@@ -261,11 +261,16 @@ def check(facility: str, packages, target: str = "cluster", code: str | None = N
 UV_HOME_SPOTS = ("~/.local/bin/uv", "~/.cargo/bin/uv")
 
 
-def find_uv() -> tuple[str | None, str | None]:
-    """(path to uv, how it was found) or (None, None). PATH first, then UV_HOME_SPOTS."""
+def find_uv(python: str | None = None) -> tuple[str | None, str | None]:
+    """(path to uv, how it was found) or (None, None). PATH first, then the target venv's own bin folder
+    (uv installed into the venv, next to `python`), then UV_HOME_SPOTS. Never falls back to anything but uv."""
     uv = shutil.which("uv")
     if uv:
         return uv, "PATH"
+    if python:
+        own = Path(python).parent / "uv"
+        if own.is_file() and os.access(own, os.X_OK):
+            return str(own), "the target venv's own bin folder (not on the server PATH)"
     for spot in UV_HOME_SPOTS:
         p = Path(os.path.expanduser(spot))
         if p.is_file() and os.access(p, os.X_OK):
@@ -278,7 +283,7 @@ def _plan(facility, target, where, got, missing, internet_ok, why) -> dict:
     blocked = None
     installer = None
     if target == "local":
-        uv, found = find_uv()
+        uv, found = find_uv(where["python"])
         if uv:
             argv = [uv, "pip", "install", "--python", where["python"], *specs]
             installer = {"name": "uv", "path": uv, "found": found}
@@ -289,7 +294,7 @@ def _plan(facility, target, where, got, missing, internet_ok, why) -> dict:
             searched = os.environ.get("PATH", "")
             argv, blocked = None, (
                 f"no installer: uv is not on the server PATH ({searched}) nor in "
-                f"{', '.join(UV_HOME_SPOTS)}, and {where['python']} has no pip. Fix: add uv's folder "
+                f"the target venv's bin folder nor in {', '.join(UV_HOME_SPOTS)}, and {where['python']} has no pip. Fix: add uv's folder "
                 "(e.g. ~/.local/bin) to hpc_path in the kairo machine's ~/.kairo/machine.json, "
                 "relaunch, and run env_check again")
         command = shlex.join(argv) if argv else None
