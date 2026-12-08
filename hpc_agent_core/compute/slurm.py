@@ -74,6 +74,10 @@ _SACCT_FIELDS = "JobID,JobName,Partition,State,Elapsed,Start,End,ExitCode,NodeLi
 #: dug out with run_command (G-AL18 follow-up, UiO-66 campaign 2026-11).
 #: SubmitLine stays last: it is a command line and may itself contain "|".
 _SACCT_USAGE_FIELDS = "ReqMem,MaxRSS,SubmitLine"
+#: Job ids per sacct call, and run_command's mark of a cut answer (TG-AL28a,
+#: see SlurmBackend._sacct_jobs).
+_SACCT_CHUNK = 100
+_TRUNCATED = "[output truncated at "
 _MEM_RE = re.compile(r"(\d+(?:\.\d+)?)([KMGTP]?)")
 _SQUEUE_FIELDS = "%i|%T|%R|%P|%Z|%S|%E"  # id|state|reason|partition|workdir(cwd at submit)|start|dependency
 _DEP_RE = re.compile(r"(after\w*):(\d+)[^,?(]*\(([a-z]+)\)")
@@ -553,6 +557,29 @@ class SlurmBackend(SchedulerBackend):
                 self._sacct_usage_ok = False
         return run_command(self.facility, base)
 
+    def _sacct_jobs(self, job_ids: list[str]) -> dict[str, Job]:
+        """sacct for `job_ids`, _SACCT_CHUNK ids per call (TG-AL28a).
+
+        One sacct over every id returns a row per job step too (~750 bytes a
+        job on HOKUSAI), so 324 ids passed run_command's output limit: the
+        answer was cut after ~264 jobs and the rest fell through to
+        scontrol, which has forgotten finished jobs, and came back "unknown"
+        though sacct knew them. A chunk whose answer is still cut (jobs with
+        many steps) is split in half and asked again; a single id's job row
+        comes first, so its answer is read even when its steps are cut.
+        """
+        found: dict[str, Job] = {}
+        todo = [job_ids[i:i + _SACCT_CHUNK] for i in range(0, len(job_ids), _SACCT_CHUNK)]
+        while todo:
+            chunk = todo.pop(0)
+            output = self._sacct(f"--jobs={','.join(shlex.quote(j) for j in chunk)}")
+            if _TRUNCATED in output and len(chunk) > 1:
+                half = len(chunk) // 2
+                todo[:0] = [chunk[:half], chunk[half:]]
+                continue
+            found.update((j.id, j) for j in _parse_sacct(output))
+        return found
+
     def get_statuses(self, job_ids: list[str]) -> list[Job]:
         """Fetch normalized statuses for one or more jobs.
 
@@ -571,9 +598,7 @@ class SlurmBackend(SchedulerBackend):
         """
         if not self.has_accounting:
             return self._get_statuses_no_accounting(job_ids)
-        ids = ",".join(shlex.quote(j) for j in job_ids)
-        output = self._sacct(f"--jobs={ids}")
-        found = {j.id: j for j in _parse_sacct(output)}
+        found = self._sacct_jobs(job_ids)
         missing = [jid for jid in job_ids if jid not in found]
         for jid in missing:
             found[jid] = self._scontrol_fallback(jid)
