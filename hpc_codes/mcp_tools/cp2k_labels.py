@@ -44,7 +44,8 @@ def cp2k_pack_jobs(facility: str, batch_dir: str, remote_dir: str, plan: dict,
     ENDED, keeps an unfinished one as label.out.prev and runs it again, and
     deletes each frame's wavefunction (kept for the next frame only with
     the batch's guess="previous"). Resubmitting a pack runs only what is
-    left.
+    left. A frame the script ran that did not end makes it exit 1, so the
+    job shows FAILED (not COMPLETED) when, e.g., srun dies on a bad node.
 
     For a rerun of some frames (cp2k_collect_labels' resubmit.rerun), pass
     frames: the new scripts are numbered after the existing ones and

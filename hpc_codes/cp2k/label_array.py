@@ -10,7 +10,8 @@ below HOKUSAI's 5,000-job cap) without touching hpc_agent_core.
 The driver is restart-safe: a frame whose label.out has PROGRAM ENDED is
 skipped, an unfinished label.out is kept as label.out.prev and the frame is
 run again, and no frame starts without its time budget left in the job. So
-resubmitting the same script runs only what is left.
+resubmitting the same script runs only what is left. The script exits 1 when a
+frame it ran did not end (TG-AL29a), so the scheduler marks the job FAILED.
 """
 import json
 import math
@@ -69,7 +70,7 @@ def driver(name: str, index: int, total: int, frames: list[str], launcher: str, 
         f"log() {{ echo \"$(date '+%F %T') $*\" >> {log}; }}",
         "ended() { [ -f \"$1\" ] && grep -q 'PROGRAM ENDED' \"$1\"; }",
         "log \"start: job ${SLURM_JOB_ID:-${PBS_JOBID:-?}} on $(hostname), ${#FRAMES[@]} frames\"",
-        "prev=\"\"",
+        "prev=\"\"; tried=0; failed=0",
         "for f in \"${FRAMES[@]}\"; do",
         f"  out=\"$f/{out}\"",
         "  if ended \"$out\"; then log \"$f skip: finished\"; prev=$f; continue; fi",
@@ -88,7 +89,8 @@ def driver(name: str, index: int, total: int, frames: list[str], launcher: str, 
         "  t0=$SECONDS",
         f"  ( cd \"$f\" && $LAUNCH \"$CP2K\" -i {shlex.quote(inp)} -o {shlex.quote(out)} )",
         "  rc=$?",
-        "  if ended \"$out\"; then st=ended; else st=unfinished; fi",
+        "  tried=$((tried + 1))",
+        "  if ended \"$out\"; then st=ended; else st=unfinished; failed=$((failed + 1)); fi",
         "  log \"$f rc=$rc $st $((SECONDS - t0)) s\"",
     ]
     if guess:   # keep this frame's wavefunction for the next one only
@@ -103,6 +105,10 @@ def driver(name: str, index: int, total: int, frames: list[str], launcher: str, 
         "done",
         "n=0; for f in \"${FRAMES[@]}\"; do ended \"$f/" + out + "\" && n=$((n + 1)); done",
         "log \"end: $n of ${#FRAMES[@]} frames ended\"",
+        "# TG-AL29a: a frame this job ran that did not end fails the job, so the scheduler says",
+        "# FAILED, not COMPLETED (a node whose srun dies at once must not pass as done).",
+        "if (( failed > 0 )); then log \"fail: $failed of $tried frames run here did not end\"; exit 1; fi",
+        "exit 0",
         "",
     ]
     return "\n".join(lines)
