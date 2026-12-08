@@ -32,6 +32,14 @@ def campaign_status(facility: str, root: str, layout: dict | None = None,
     same command lists the user's jobs, so a claim whose job has left the
     queue reads as `stale` (the fleet's next run reaps it).
 
+    A cp2k_make_label_batch folder (its batch.json at the root) is found
+    by itself when no layout is given (kairo CS-1), in the same command:
+    flat fNNNN/ frames at the root, a frame done in place when its
+    label.out has "PROGRAM ENDED AT" (the packed jobs' own test; whether
+    the SCF converged is cp2k_collect_labels' call), the last line of
+    label.out for the others; no claims or attempts, so a frame a pack job
+    is running reads as pending. An explicit layout always wins.
+
     States: pending, running, stale, done, failed, held. A frame needs
     attention when it is stale, failed, flagged, held, or not done after
     `many_attempts` tries; `why` says which, with the reason file's line,
@@ -42,7 +50,8 @@ def campaign_status(facility: str, root: str, layout: dict | None = None,
     "attention_total", "attention_by_kind", "attention": [first `limit`,
     most urgent first: {frame, state, attempts, job_id, nscf, nelm,
     wall_s, flags, reason, log_tail, why}], "running": [{frame,
-    claim_job, claimed_s_ago, attempts, nscf}], "queue_read", "warnings"},
+    claim_job, claimed_s_ago, attempts, nscf}], "queue_read", "layout_used" ("cp2k_label_batch", "fleet" or
+    "given"), "warnings"},
     plus "record_id" when record=true. wall_s is the last try's run time
     from file times (end file's mtime - .lastjob's mtime).
 
@@ -62,8 +71,9 @@ def campaign_status(facility: str, root: str, layout: dict | None = None,
             (".lastjob"), reason_file ("REASON"), flag_files
             (["NEEDS_POTCAR"]), log_file ("vasp.out"), scf_file
             ("OSZICAR"), scf_regex ("^(DAV|RMM|CG):"), scf_limit_file
-            ("INCAR"), scf_limit_key ("NELM"), end_file ("OUTCAR"). A
-            null file name skips that reading.
+            ("INCAR"), scf_limit_key ("NELM"), end_file ("OUTCAR"),
+            end_regex (null; set, a frame whose end_file has a matching
+            line is done in place). A null file name skips that reading.
         many_attempts: tries after which a frame not done needs attention.
         limit: at most this many attention and running entries.
         record: also append this snapshot as a `campaign` record (every

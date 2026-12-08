@@ -55,6 +55,18 @@ LAYOUT = {
     "scf_limit_file": "INCAR",       # nelm = the value of scf_limit_key in it
     "scf_limit_key": "NELM",
     "end_file": "OUTCAR",            # wall_s = its mtime - lastjob_file's mtime
+    "end_regex": None,               # set: a frame whose end_file has a matching line is done in place
+}
+#: a cp2k_make_label_batch folder (CS-1): flat fNNNN/ frames at the root, each done in place
+#: when its label.out has PROGRAM ENDED (the packed jobs' own test); no claims, attempts or
+#: state folders. Used when the root holds the batch's manifest and no layout is given.
+LABEL_BATCH_MANIFEST = "batch.json"
+LABEL_BATCH_KIND = "cp2k-label-batch"
+LABEL_LAYOUT = {
+    **LAYOUT, "group_glob": ".", "frame_glob": "f[0-9][0-9][0-9][0-9]", "held_dirs": [],
+    "claim_dir": None, "attempts_file": None, "lastjob_file": None, "reason_file": None,
+    "flag_files": [], "log_file": "label.out", "scf_file": None, "scf_limit_file": None,
+    "end_file": "label.out", "end_regex": "PROGRAM ENDED AT",
 }
 STATES = ("pending", "running", "stale", "done", "failed", "held")
 #: attention kinds, most urgent first
@@ -80,6 +92,7 @@ function keyval(f,   l, u, v) {
     }
     close(f); return v
 }
+function hasline(f,   l, r) { r = 0; while ((getline l < f) > 0) if (l ~ endre) r = 1; close(f); return r }
 function lastline(f,   l, r) {
     r = ""; while ((getline l < f) > 0) if (l ~ /[^ \t\r]/) r = l; close(f); return clean(r)
 }
@@ -90,23 +103,23 @@ $1 == "F" {
     i = length(p); while (i > 0 && substr(p, i, 1) != "/") i--
     fr = substr(p, 1, i - 1); nm = substr(p, i + 1)
     if (!(fr in known)) next
+    if (nm == endf) { et[fr] = mt; if (endre != "") en[fr] = (sz <= scfmax) ? hasline(p) : "big" }
+    if (nm == logf) {
+        if (substr(fr, 1, length(donep)) != donep) lt[fr] = (sz <= logmax) ? lastline(p) : "(log over " logmax " bytes, not read)"
+    }
     if (nm == attf) att[fr] = first(p)
     else if (nm == lastf) { lj[fr] = first(p); ljt[fr] = mt }
     else if (nm == claimd) { cl[fr] = 1; cj[fr] = first(p "/" claimj); ct[fr] = mt }
     else if (nm == reasf) rs[fr] = first(p)
     else if (nm == scff) { if (sz <= scfmax) ns[fr] = count(p) }
     else if (nm == limf) ne[fr] = keyval(p)
-    else if (nm == endf) et[fr] = mt
-    else if (nm == logf) {
-        if (substr(fr, 1, length(donep)) != donep) lt[fr] = (sz <= logmax) ? lastline(p) : "(log over " logmax " bytes, not read)"
-    }
     else if (nm in isflag) fl[fr] = fl[fr] (fl[fr] == "" ? "" : "/") nm
     next
 }
 END {
     for (k = 1; k <= n; k++) {
         fr = order[k]
-        print "R", fr, att[fr], lj[fr], ljt[fr], ((fr in cl) ? 1 : 0), cj[fr], ct[fr], ns[fr], ne[fr], et[fr], fl[fr], rs[fr], lt[fr]
+        print "R", fr, att[fr], lj[fr], ljt[fr], ((fr in cl) ? 1 : 0), cj[fr], ct[fr], ns[fr], ne[fr], et[fr], fl[fr], rs[fr], lt[fr], en[fr]
     }
 }
 '''
@@ -118,6 +131,8 @@ def layout_of(layout: dict | None) -> dict:
     for k, v in (layout or {}).items():
         if k not in LAYOUT:
             raise ValueError(f"unknown layout key {k!r}; valid keys: {', '.join(LAYOUT)}")
+        if k == "end_regex" and v is not None and (not isinstance(v, str) or not v.strip()):
+            raise ValueError("layout end_regex is a regular expression or null")
         if k in _LIST_KEYS:
             v = [v] if isinstance(v, str) else list(v or [])
         lay[k] = v
@@ -140,7 +155,17 @@ def _state_dirs(lay: dict) -> list[tuple[str, str]]:
     return sorted(((d.strip("/"), s) for d, s in pairs), key=lambda p: -len(p[0]))
 
 
-def command(root: str, lay: dict, queue: bool, max_frames: int) -> str:
+def command_auto(root: str, queue: bool, max_frames: int) -> str:
+    """command() for a call without a layout (CS-1): the label-batch layout when the
+    root holds a cp2k_make_label_batch manifest, else the fleet's; decided on the
+    cluster in the same one command, and named in the output ("LAYOUT label")."""
+    test = (f"cd {quote_path(root)} 2>/dev/null && [ -f {LABEL_BATCH_MANIFEST} ] && "
+            f"grep -q '\"kind\": *\"{LABEL_BATCH_KIND}\"' {LABEL_BATCH_MANIFEST}")
+    return (f"if ( {test} ); then ( {command(root, dict(LABEL_LAYOUT), queue, max_frames, 'label')} ); "
+            f"else ( {command(root, dict(LAYOUT), queue, max_frames)} ); fi")
+
+
+def command(root: str, lay: dict, queue: bool, max_frames: int, tag: str | None = None) -> str:
     """The one remote command: read-only, output gzip + base64."""
     q = shlex.quote
     dirs = [d for d, _ in _state_dirs(lay)]
@@ -151,7 +176,7 @@ def command(root: str, lay: dict, queue: bool, max_frames: int) -> str:
     awk_vars = {"attf": lay["attempts_file"], "lastf": lay["lastjob_file"], "claimd": lay["claim_dir"],
                 "claimj": lay["claim_job_file"], "reasf": lay["reason_file"], "scff": lay["scf_file"],
                 "scfre": lay["scf_regex"], "limf": lay["scf_limit_file"], "limkey": (lay["scf_limit_key"] or "").upper(),
-                "endf": lay["end_file"], "logf": lay["log_file"], "flags": "/".join(f for f in lay["flag_files"] if f),
+                "endf": lay["end_file"], "endre": lay["end_regex"], "logf": lay["log_file"], "flags": "/".join(f for f in lay["flag_files"] if f),
                 "donep": "./" + lay["done_dir"].strip("/") + "/", "scfmax": _SCF_MAX, "logmax": _LOG_MAX,
                 "textmax": _TEXT_MAX}
     # awk -v would turn backslashes in the regex into escapes; ENVIRON keeps them
@@ -180,7 +205,7 @@ def command(root: str, lay: dict, queue: bool, max_frames: int) -> str:
         "for s in \"${SD[@]}\"; do for d in \"$s\"/$G/$F; do [ -d \"$d\" ] && frames+=(\"./$d\"); done; done; "
         "unset IFS; "
         f"if [ ${{#frames[@]}} -gt {int(max_frames)} ]; then echo \"HPC_CAMPAIGN_TOOMANY ${{#frames[@]}}\"; exit 0; fi; "
-        "{ echo \"NOW $(date +%s)\"; " + queue_part +
+        "{ echo \"NOW $(date +%s)\"; " + (f"echo 'LAYOUT {tag}'; " if tag else "") + queue_part +
         "if [ ${#frames[@]} -gt 0 ]; then "
         "{ printf 'D\\t%s\\n' \"${frames[@]}\"; "
         f"find \"${{frames[@]}}\" -mindepth 1 -maxdepth 1 \\( {names} \\) -printf 'F\\t%T@\\t%s\\t%p\\n' 2>/dev/null; }} "
@@ -212,15 +237,17 @@ def _frame(path: str, f: list[str], lay: dict, now: int, queue: set | None, many
         if path.startswith(d + "/"):
             state, fid = s, path[len(d) + 1:]
             break
-    att, lastjob, lj_t, claimed, claim_job, claim_t, nscf, nelm, end_t, flags, reason, log_tail = f
+    att, lastjob, lj_t, claimed, claim_job, claim_t, nscf, nelm, end_t, flags, reason, log_tail, ended = f
     claim_job = claim_job or None
     if state is None:
-        if claimed == "1":
+        if ended == "1":
+            state = "done"
+        elif claimed == "1":
             state = "stale" if queue is not None and claim_job not in queue else "running"
         else:
             state = "pending"
     lj_t, end_t = _int(lj_t), _int(end_t)
-    rec = {"frame": fid, "group": fid.split("/", 1)[0], "path": path, "state": state,
+    rec = {"frame": fid, "group": fid.split("/", 1)[0] if "/" in fid else ".", "path": path, "state": state,
            "attempts": _int(att), "job_id": lastjob or None, "nscf": _int(nscf), "nelm": _int(nelm),
            "wall_s": (end_t - lj_t) if lj_t is not None and end_t is not None and end_t >= lj_t else None,
            "flags": [x for x in flags.split("/") if x], "reason": reason or None,
@@ -276,6 +303,7 @@ def status(facility: str, root: str, layout: dict | None = None, many_attempts: 
            limit: int = 40, record: bool = False, campaign: str | None = None,
            max_frames: int = 20000) -> dict:
     lay = layout_of(layout)
+    auto = layout is None
     config.require_facility_configuration(facility)
     if not root or not root.strip():
         raise ValueError("give the campaign root folder on the cluster, e.g. ~/agent/work/<campaign>")
@@ -285,7 +313,12 @@ def status(facility: str, root: str, layout: dict | None = None, many_attempts: 
         queue_known = isinstance(get_backend(facility), SlurmBackend)
     except ValueError:
         queue_known = False
-    lines = _decode(run_command(facility, command(root, lay, queue_known, max_frames), timeout=300))
+    cmd = (command_auto(root, queue_known, max_frames) if auto
+           else command(root, lay, queue_known, max_frames))
+    lines = _decode(run_command(facility, cmd, timeout=300))
+    layout_used = "fleet" if auto else "given"
+    if "LAYOUT label" in lines[:3]:
+        lay, layout_used = dict(LABEL_LAYOUT), "cp2k_label_batch"
     if lines and lines[0] == "HPC_CAMPAIGN_NOROOT":
         raise ValueError(f"no folder {root} on {facility}")
     if lines and lines[0].startswith("HPC_CAMPAIGN_TOOMANY"):
@@ -305,9 +338,11 @@ def status(facility: str, root: str, layout: dict | None = None, many_attempts: 
             queue.add(line[2:].strip())
         elif line.startswith("R\t"):
             parts = line.split("\t")
-            parts += [""] * (14 - len(parts))
-            path = parts[1][2:] if parts[1].startswith("./") else parts[1]
-            rows.append((path, parts[2:14]))
+            parts += [""] * (15 - len(parts))
+            path = parts[1]
+            while path.startswith("./"):   # group_glob "." (a label batch) gives ././fNNNN
+                path = path[2:]
+            rows.append((path, parts[2:15]))
     frames = [_frame(p, f, lay, now or 0, queue, many_attempts) for p, f in rows]
 
     warnings = []
@@ -358,7 +393,7 @@ def status(facility: str, root: str, layout: dict | None = None, many_attempts: 
         "attention_by_kind": {k: sum(1 for fr in need if fr["kind"] == k) for k in KINDS
                               if any(fr["kind"] == k for fr in need)},
         "attention": attention, "running": running,
-        "queue_read": queue is not None, "warnings": warnings,
+        "queue_read": queue is not None, "layout_used": layout_used, "warnings": warnings,
     }
     if record:
         rec = snapshot(facility, root, campaign, taken, lay, frames, counts, by_group)
