@@ -61,7 +61,7 @@ from hpc_agent_core import config, submit_guard
 from hpc_codes import packs, records
 
 RUN_TYPES = ("aimd_step", "md_step", "single_point", "geo_opt", "cell_opt", "train", "benchmark",
-             "mc_step", "eval")
+             "mc_step", "eval")      # plan() also takes "finetune", the same as "train"
 SIMILAR_ATOMS = 0.30      # a "similar" system has atoms within +-30 %
 MIN_EFFICIENCY = 0.7      # optimize="time" won't buy speed below this
 MEM_HEADROOM = 0.9        # a rank may use this share of its slice of node memory
@@ -722,10 +722,21 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
                                                                        "_GPUS_PER_NODE"):
         raise ValueError(f'run_type="eval" scores an MLIP model on labelled frames (a GPU pack such as mace, '
                          f"on GPU or device=\"cpu\"); {facility}'s {code} pack is not one")
+    if run_type == "finetune":         # the loop's word for a MACE training run
+        run_type = "train"
+    if run_type == "train" and packs.pack_values(facility, code).get(f"{code.upper().replace('-', '_')}"
+                                                                    "_GPUS_PER_NODE"):
+        ta = system.get("train_atoms") if isinstance(system, dict) else None
+        if ta is not None and (isinstance(ta, bool) or not isinstance(ta, int) or ta < 1):
+            raise ValueError("system.train_atoms is the atoms per epoch: every head's training frames, "
+                             f"replay included, a whole number > 0: {ta!r}")
     result = _plan(facility, code, run_type, system, method, build_id, nodes, optimize, steps,
                    hfx_memory_mb, gpus, device, layout, cycles, runs, partition)
     if run_type == "eval":
         _eval_estimate(result, facility, code, system, steps)
+    elif run_type == "train" and result["basis"].get("match") == "none" and "job_spec" in result \
+            and packs.pack_values(facility, code).get(f"{code.upper().replace('-', '_')}_GPUS_PER_NODE"):
+        _train_estimate(result, facility, code, system, steps)
     if compare and result.get("_gpu_capable"):
         _add_device_choice(result, facility, code, run_type, system, method, steps, optimize)
     result.pop("_gpu_capable", None)
@@ -781,6 +792,94 @@ def _eval_estimate(result: dict, facility: str, code: str, system: dict, steps: 
                           "suggested_duration": _duration(total) if total is not None else None}
     if not steps:
         result["warnings"].insert(0, "eval: pass steps (frames x models) for the job's length")
+
+
+def _train_estimate(result: dict, facility: str, code: str, system: dict, epochs: int | None) -> None:
+    """run_type "train" (L7-5): an MLIP fine-tune, timed from the train records mlip_record_from_run wrote
+    on the plan's device, partition (so its GPU model), GPUs and threads per process. s_per_epoch scales
+    with the atoms per epoch (system.train_atoms against the record's extra.train_atoms; every head's
+    training frames, replay included); total = epochs (`steps`) x that. A record of runs sharing the node
+    (extra.concurrent_runs > 1) times a slower run and is not used; nor is one without train_atoms.
+    The nearest atoms per epoch wins (the same label first, then the newest); another label, or atoms per
+    epoch beyond +-30 % of the record's, makes the time rough (basis.match "similar"). With
+    <CODE>_MAX_WALL_S the duration is capped there and estimate.epochs_per_job says what fits."""
+    lay, spec = result["layout"], result["job_spec"]
+    res, attrs = spec.get("resources") or {}, spec.get("attributes") or {}
+    device = "gpu" if lay.get("gpus") else "cpu"
+    partition, threads = attrs.get("queue_name"), lay["threads_per_rank"]
+    prefix = code.upper().replace("-", "_")
+    vals = packs.pack_values(facility, code)
+    replaced = records.superseded(facility, "benchmarks")
+    found = [r for r in records.query(facility, "benchmarks", {"code": code})
+             if r.get("valid") and r["id"] not in replaced and r["run_type"] == "train"
+             and (r["method"].get("device") or "cpu") == device and r["partition"] == partition
+             and r["nodes"] == 1 and r["threads_per_rank"] == threads
+             and (r.get("gpus") or 0) == (lay.get("gpus") or 0)]
+    rows = [r for r in found if (r.get("extra") or {}).get("train_atoms")
+            and int((r.get("extra") or {}).get("concurrent_runs") or 1) == 1]
+    billed = res.get("processes_per_node", 1) * res.get("cpu_cores_per_process", threads)
+    if res.get("exclusive_node_use"):
+        billed = int((vals.get(f"{prefix}_CPU") or {}).get("cores_per_node") or billed)
+    where = (f"{device} in {partition} at {threads} threads"
+             + (f", {lay['gpus']} GPU(s)" if lay.get("gpus") else ""))
+    layout_why = str(result["basis"].get("why") or "").split("; no timing")[0]
+    result["warnings"] = [w for w in result["warnings"] if not w.startswith("no train timing")]
+    if not rows:
+        skipped = (f" ({len(found) - len(rows)} train record(s) here lack extra.train_atoms or ran "
+                   "beside other runs)" if found else "")
+        result["warnings"].insert(0, f"no train timing is recorded {where}{skipped}: set the walltime "
+                                     f"yourself (billed as {billed} cores per hour); a 2-epoch copy of the run "
+                                     "gives s/epoch: record it with mlip_record_from_run(train_atoms=...)")
+        return
+    ta = system.get("train_atoms")
+    if not ta:
+        result["warnings"].insert(0, "train: pass system.train_atoms (atoms per epoch, every head's training "
+                                     "frames, replay included) to time the run from the train records "
+                                     + ", ".join(r["id"] for r in rows[:3]))
+        return
+    label = system.get("label")
+    same = [r for r in rows if label and r["system"]["label"] == label]
+    pool = same or rows
+    best = min(abs(math.log(ta / r["extra"]["train_atoms"])) for r in pool)
+    r = max((x for x in pool if abs(math.log(ta / x["extra"]["train_atoms"])) == best),
+            key=lambda x: str(x["date"]))
+    ratio = ta / r["extra"]["train_atoms"]
+    rough = not same or abs(ratio - 1) > SIMILAR_ATOMS
+    per = r["metric"]["value"] * ratio
+    total = per * epochs if epochs else None
+    estimate = {"metric": "s_per_epoch", "value": round(per, 2), "rough": rough, "epochs": epochs,
+                "core_hours_per_unit": round(per * billed / 3600, 4),
+                "total_wall_s": round(total, 1) if total is not None else None,
+                "total_core_hours": round(total * billed / 3600, 2) if total is not None else None,
+                "suggested_duration": _duration(total) if total is not None else None}
+    if rough:
+        result["warnings"].insert(0, "train: the timing is rough: "
+                                     + ("no train record of this label; " if not same else "")
+                                     + f"atoms per epoch {ta} vs the record's {r['extra']['train_atoms']} "
+                                       f"(x{ratio:.2f}); s/epoch is scaled linearly (round 2 -> 3 on CPU: "
+                                       "about 6 % low)")
+    result["basis"] = {"match": "similar" if rough else "exact", "run_type": "train",
+                       "system": r["system"]["label"], "atoms": r["system"]["atoms"],
+                       "train_atoms": r["extra"]["train_atoms"], "record_ids": [r["id"]], "options": [],
+                       "why": (f"{layout_why}; training timed by {r['id']} ({where}, {r.get('node_type')}, "
+                               f"billed {billed} cores): {r['metric']['value']:.4g} s/epoch at "
+                               f"{r['extra']['train_atoms']} atoms per epoch, scaled to {ta} "
+                               f"(x{ratio:.3g}): {per:.4g} s/epoch")}
+    result["estimate"] = estimate
+    max_wall = vals.get(f"{prefix}_MAX_WALL_S")
+    if total is not None and max_wall:
+        want = math.ceil((total * 1.5 + 600) / DURATION_STEP_S) * DURATION_STEP_S
+        if want > int(max_wall):
+            fit = max(int((int(max_wall) - 600) / 1.5 / per), 0)
+            estimate["suggested_duration"] = _hms(int(max_wall))
+            estimate["epochs_per_job"] = fit
+            result["warnings"].insert(0, f"{epochs} epochs ({total / 3600:.1f} h, {total * 1.5 / 3600 + 1 / 6:.1f} h "
+                                         f"with headroom) pass the {int(max_wall) / 3600:g} h job limit "
+                                         f"({prefix}_MAX_WALL_S): about {fit} epochs fit in one job; continue "
+                                         "from the checkpoint in a second leg (restart_latest), or train fewer "
+                                         "epochs")
+    if not epochs:
+        result["warnings"].insert(0, "train: pass steps (the epochs, max_num_epochs) for the job's length")
 
 
 def _add_device_choice(result, facility, code, run_type, system, method, steps, optimize) -> None:

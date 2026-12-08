@@ -89,8 +89,11 @@ records_append(facility="hokusai", record_type="benchmarks", record={...})
   scoring job (the local `<model>.predictions.json` of eval.sh) or one MLMD
   run (`lammps_parse_log` result: md_step, s_per_step, ns_per_day), with
   `device`, `gpus`, `threads`, `job_id`, and `like` or the system and
-  method blocks. `lammps_bench_records` stays the tool for the benchmark
-  job's bench.tsv.
+  method blocks. For a training run also pass `train_atoms` (atoms per
+  epoch: every head's training frames, replay included): it is what lets
+  `launch_plan(run_type="train", system={..., "train_atoms": N}, steps=epochs)`
+  time the next fine-tune. `lammps_bench_records` stays the tool for the
+  benchmark job's bench.tsv.
 - Use stable ids. For a benchmark:
   `<facility>-<code>-<date>-<system>-<run type>-<nodes>n-<R>x<T>`, e.g.
   `hokusai-cp2k-2026-10-22-uio66conv-aimdstep-2n-16x7`.

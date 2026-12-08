@@ -17,7 +17,7 @@ from hpc_codes.mcp_tools import _tool
 # In the schema, not only the docstring: small models dropped `steps` on "a cell optimisation
 # of about 30 steps" (kairo L1-launch-01, 2/10 on 2026-11-26) and got no total estimate.
 STEPS = ("MD or optimisation steps the run will take; pass the count the user gives (\"about 30 "
-         "steps\" -> 30); eval: energy+forces calls, frames x models. Without it the estimate has no total.")
+         "steps\" -> 30); eval: energy+forces calls, frames x models; train: epochs. Without it the estimate has no total.")
 
 
 @_tool
@@ -89,8 +89,15 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
       usual wait; plan again with the other device for its signed spec.
     - a GPU pack (mace: training, replay selection) takes `gpus`: one
       process per GPU on one node, each with the cores a GPU is billed
-      as. No timing is recorded for GPU runs, so `estimate` is null and
-      the walltime is yours to set. `layout.distributed` is true for more
+      as. run_type "train" (or "finetune") is timed from the train records
+      mlip_record_from_run wrote on the same partition (GPU model), GPUs
+      and threads (device="cpu": the CPU layout): pass
+      system.train_atoms (atoms per epoch, every head's training frames,
+      replay included) and steps = epochs; s_per_epoch is scaled by
+      train_atoms and estimate.suggested_duration is the walltime.
+      Over <CODE>_MAX_WALL_S, estimate.epochs_per_job says what fits in a
+      job. With no such record `estimate` is null and the walltime is
+      yours to set (time a 2-epoch copy and record it). `layout.distributed` is true for more
       than one GPU: pass it to mace_make_finetune's `distributed`. Where the
       facility shares GPUs by memory (leapfrog), the plan's
       custom_attributes.gpu_mem_mib is the memory per GPU for this run_type
@@ -158,7 +165,8 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
         facility: Facility slug, e.g. "hokusai". See get_facilities().
         code: code pack, e.g. "cp2k".
         run_type: aimd_step, md_step (MLIP or classical MD), single_point,
-            geo_opt, cell_opt, train (GPU packs), benchmark (the
+            geo_opt, cell_opt, train (GPU packs; "finetune" is the same;
+            system.train_atoms = atoms per epoch), benchmark (the
             layout-scan benchmark job), mc_step (a Monte Carlo point,
             raspa) or eval (score MLIP models on labelled frames, GPU
             packs such as mace: steps = frames x models; timed from the

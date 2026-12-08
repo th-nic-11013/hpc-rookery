@@ -55,9 +55,14 @@ def record_from_run(facility: str, parsed, device: str, system: dict | None = No
                     gpus: int | None = None, ranks: int | None = None, partition: str | None = None,
                     node_type: str | None = None, build_id: str | None = None,
                     job_id: str | None = None, date: str | None = None, tag: str | None = None,
-                    notes: str | None = None, dry_run: bool = False) -> dict:
+                    notes: str | None = None, dry_run: bool = False,
+                    train_atoms: int | None = None) -> dict:
     parsed = _load(parsed)
     kind = _kind(parsed)
+    if train_atoms is not None and (kind != "train" or isinstance(train_atoms, bool)
+                                    or not isinstance(train_atoms, int) or train_atoms < 1):
+        raise ValueError("train_atoms is a training run's atoms per epoch (every head's training frames, "
+                         "replay included), a whole number > 0; scoring and MD runs take none")
     code = "lammps" if kind == "md" else "mace"
     if device not in ("cpu", "gpu"):
         raise ValueError('device is "cpu" or "gpu": where the run computed')
@@ -95,6 +100,11 @@ def record_from_run(facility: str, parsed, device: str, system: dict | None = No
         frames = (parsed.get("configurations") or {}).get("train")
         if frames:
             extra["train_frames"] = int(frames)
+        if train_atoms:
+            extra["train_atoms"] = int(train_atoms)
+        else:
+            warnings.append("no train_atoms: launch_plan cannot scale this timing to another training set "
+                            "(pass the atoms per epoch, every head's training frames, replay included)")
         if value is None:
             reason = "fewer than two epochs logged: no time per epoch"
         if not parsed.get("finished"):

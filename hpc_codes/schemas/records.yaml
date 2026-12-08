@@ -170,6 +170,7 @@ record_types:
           cycles:              {type: int, required: false, doc: "mc_step: initialization + equilibration + production cycles the run did"}
           epochs:              {type: int, required: false, doc: "train: epochs logged in the run"}
           train_frames:        {type: int, required: false, doc: "train: training configurations (MACE 'Total number of configurations: train=')"}
+          train_atoms:         {type: int, required: false, doc: "train: atoms per epoch, every head's training frames (replay included); launch_plan(run_type train) scales s_per_epoch by it"}
           mc_steps:            {type: int, required: false, doc: "mc_step: production MC steps (RASPA3 'Production count MC-steps'); metric.value = production time / this"}
       samples:
         required: false

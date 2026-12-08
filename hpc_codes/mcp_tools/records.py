@@ -203,7 +203,8 @@ def mlip_record_from_run(facility: str, parsed: dict | str, device: str, system:
                          partition: str | None = None, node_type: str | None = None,
                          build_id: str | None = None, job_id: str | None = None,
                          date: str | None = None, tag: str | None = None,
-                         notes: str | None = None, dry_run: bool = False) -> dict:
+                         notes: str | None = None, dry_run: bool = False,
+                         train_atoms: int | None = None) -> dict:
     """Turn one finished MLIP job into a `benchmarks` record and append it
     to this user's records, with a benchmarks_provenance record for the job
     ID: a MACE training (run_type train, metric s_per_epoch), a MACE scoring
@@ -253,8 +254,12 @@ def mlip_record_from_run(facility: str, parsed: dict | str, device: str, system:
         tag: id part, default from the model name.
         notes: appended to the generated notes.
         dry_run: build and validate the record, append nothing.
+        train_atoms: a training run's atoms per epoch: the atoms of every
+            head's training frames, replay included (MACE's log counts
+            frames only). launch_plan(run_type="train") scales s_per_epoch
+            by it; a training record without it is not used there.
     """
     from hpc_codes import mlip_records
     return mlip_records.record_from_run(facility, parsed, device, system, method, like, threads, gpus,
                                         ranks, partition, node_type, build_id, job_id, date, tag, notes,
-                                        dry_run)
+                                        dry_run, train_atoms)
