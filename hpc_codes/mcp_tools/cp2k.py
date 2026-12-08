@@ -127,7 +127,9 @@ def cp2k_bench_input(facility: str, xyz_path: str, name: str, out_dir: str,
                      xc: Literal["revPBE", "PBE"] = "revPBE",
                      d3: Literal["zero", "bj", "none"] = "zero", cutoff_ry: int = 450,
                      rel_cutoff_ry: int = 60, basis: str = "DZVP-MOLOPT-SR-GTH",
-                     charge: int = 0, overwrite: bool = False, scripts: bool = False) -> dict:
+                     charge: int = 0, overwrite: bool = False, scripts: bool = False,
+                     frame: str | None = None, layouts: list[str] | None = None,
+                     run_timeout_s: int | None = None) -> dict:
     """Write a CP2K NVE AIMD benchmark input (NAME.inp, `steps` MD steps)
     and a smoke version (NAME-smoke.inp, `smoke_steps`) from an extended
     xyz on this machine, coordinates inline. revPBE-D3, 450/60 Ry (cutoff_ry/rel_cutoff_ry), Gamma
@@ -157,9 +159,31 @@ def cp2k_bench_input(facility: str, xyz_path: str, name: str, out_dir: str,
     "submit_fields" with scripts=true); read the warnings to the user (odd
     electron count, cell thinner than 10 A).
 
+    A label run's timing (kairo SP-1b): give a cp2k_make_label_batch
+    folder as xyz_path instead of an xyz. Then the one input written is
+    that batch's own label.inp of one frame (`frame`, default the first)
+    with its subsys.inc inlined: a single point with the label method
+    (r2SCAN 1000/60 Ry by default), not an AIMD input. xc, d3, cutoff_ry,
+    rel_cutoff_ry, basis, charge, steps and smoke_steps are not used (the
+    batch fixed them); nothing is read on the cluster. It is timed in
+    `layouts` (default the facility's scan layouts, e.g. ["16x1", "8x2",
+    "4x4", "2x8"]): the first is the smoke stage, the rest the scan, so no
+    layout runs twice. run_timeout_s is the limit of one single point
+    (default the input's WALLTIME, the per-frame production limit).
+    submit_fields then carries every setting (layouts, timeouts,
+    BENCH_LIMIT_S) and a `duration` for the job, which wins over
+    launch_plan run_type="benchmark"'s (sized for short AIMD runs). The
+    result adds "frame", "system" and "method" (the records' blocks, read
+    from the batch) and "record_with": after the job, cp2k_bench_records(
+    facility, system, method, "single_point", stage_dirs=[runs/<job>/stage1,
+    runs/<job>/stage2], input_name=...) records every layout, and
+    launch_plan(facility, "cp2k", "single_point", system, method) matches
+    them afterwards.
+
     Args:
         facility: Facility slug, e.g. "hokusai". See get_facilities().
-        xyz_path: extended xyz (Lattice= on line 2) on this machine.
+        xyz_path: extended xyz (Lattice= on line 2) on this machine, or a
+            cp2k_make_label_batch folder (batch.json) for a label run's timing.
         name: project and file name, e.g. "UiO66-prim".
         out_dir: local folder for the two inputs (with scripts=true, the
             benchmark folder: inputs in out_dir/inputs/); created if missing.
@@ -174,9 +198,13 @@ def cp2k_bench_input(facility: str, xyz_path: str, name: str, out_dir: str,
         charge: total charge.
         overwrite: replace the inputs (and scripts) if they exist.
         scripts: also write the facility's rendered benchmark scripts.
+        frame: label batch only: the frame folder to time, e.g. "f0003".
+        layouts: label batch only: <ranks>x<threads> layouts to time.
+        run_timeout_s: label batch only: seconds one single point may take.
     """
     return cp2k.bench_input(facility, xyz_path, name, out_dir, build_id, steps, smoke_steps,
-                            xc, d3, cutoff_ry, rel_cutoff_ry, basis, charge, overwrite, scripts)
+                            xc, d3, cutoff_ry, rel_cutoff_ry, basis, charge, overwrite, scripts,
+                            frame, layouts, run_timeout_s)
 
 
 @_tool

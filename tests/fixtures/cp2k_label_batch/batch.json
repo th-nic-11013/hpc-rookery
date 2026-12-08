@@ -1,0 +1,52 @@
+{
+ "kind": "cp2k-label-batch",
+ "version": 1,
+ "source": "round1-selected-all.extxyz",
+ "source_sha256": "757eef22832e7c8bc6e5b4530019ad2ca6cc15857be2b81c963c21a7b0eed12e",
+ "settings": {
+  "run_type": "sp",
+  "purpose": "label",
+  "functional": "r2scan",
+  "d3": "none",
+  "scf": "ot",
+  "cutoff": 1000,
+  "rel_cutoff": 60,
+  "eps_default": 1e-12,
+  "frame_duration": "01:30:00",
+  "guess": "atomic",
+  "project": "label",
+  "data_files": {
+   "basis": [
+    "BASIS_MOLOPT_UZH_2026.2"
+   ],
+   "potential": "POTENTIAL_UZH_2026.2"
+  },
+  "kinds": {
+   "C": "GTH-SCAN-q4",
+   "H": "GTH-SCAN-q1",
+   "O": "GTH-SCAN-q6",
+   "Zr": "GTH-SCAN-q12"
+  }
+ },
+ "input": "label.inp",
+ "output": "label.out",
+ "subsys": "subsys.inc",
+ "input_sha256": "e4686381341b4a273b5b4b82b1be9b282060f5f13d68e2637cac642c4c624349",
+ "guess_file": null,
+ "wfn": "label-RESTART.wfn",
+ "frames": [
+  {
+   "name": "f0000",
+   "index": 0,
+   "sha256": "f7aeaee964f81f568335b0759cd4bbad4e5b515131773d40359fc902605ff344",
+   "natoms": 456,
+   "formula": "C192H112O128Zr24",
+   "electrons": 1936,
+   "config_type": "P1-600K-ev-c1",
+   "subsys_sha256": "fbf9398e7e0c5eb198032df255e0a9daee99fadd73878231c4e9af40f6c23360"
+  }
+ ],
+ "warnings": [
+  "no D3: dispersion is missing from this energy, forces and stress. Right for MLIP labels whose model adds D3 at inference; wrong for structures or energetics of a dispersion-bound system (MOF pores, layers, adsorption)"
+ ]
+}

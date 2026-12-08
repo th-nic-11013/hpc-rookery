@@ -15,6 +15,7 @@ read at call time; the build comes from software_registry.
 """
 import datetime
 import json
+import math
 import re
 import shlex
 from pathlib import Path
@@ -23,6 +24,7 @@ from hpc_agent_core import config
 from hpc_agent_core.middleware import norm_path, run_command
 from hpc_codes import packs, probe, records
 from hpc_codes.cp2k import bench_input as _bench
+from hpc_codes.cp2k import bench_label as _bench_label
 
 PARSE_BENCH = Path(__file__).parent / "parse_bench.py"
 #: the benchmark skill's scripts (codes/cp2k/benchmark/scripts/ links here), rendered
@@ -359,7 +361,8 @@ def bench_input(facility: str, xyz_path: str, name: str, out_dir: str,
                 build_id: str | None = None, steps: int = 10, smoke_steps: int = 3,
                 xc: str = "revPBE", d3: str = "zero", cutoff: int = 450, rel_cutoff: int = 60,
                 basis: str = "DZVP-MOLOPT-SR-GTH", charge: int = 0,
-                overwrite: bool = False, scripts: bool = False) -> dict:
+                overwrite: bool = False, scripts: bool = False, frame: str | None = None,
+                layouts: list[str] | None = None, run_timeout_s: int | None = None) -> dict:
     vals = pack_values(facility)
     config.require_facility_configuration(facility)
     # T8c: the scheduler arm is the facility's own facts (data), never a guess
@@ -367,6 +370,12 @@ def bench_input(facility: str, xyz_path: str, name: str, out_dir: str,
     rendered = (bench_scripts(vals, dialect=schedulers.dialect_of(facts=config.load_facts(facility)))
                 if scripts else {})
     src = Path(xyz_path).expanduser()
+    if _bench_label.is_batch(src):
+        return _label_bench_input(facility, vals, src, name, out_dir, build_id, overwrite,
+                                  rendered, frame, layouts, run_timeout_s)
+    if frame is not None or layouts is not None or run_timeout_s is not None:
+        raise ValueError("frame, layouts and run_timeout_s are for a label batch folder "
+                         "(cp2k_make_label_batch) as xyz_path, not an xyz")
     if not src.is_file():
         raise ValueError(f"{src} is not a file on this machine. For a file on a "
                          "cluster, download it first (fs_download).")
@@ -399,6 +408,76 @@ def bench_input(facility: str, xyz_path: str, name: str, out_dir: str,
             "environment": {"SMOKE_INPUT": f"{name}-smoke.inp", "SCAN_INPUT": f"{name}.inp",
                             "VALIDATE_INPUT": "none",
                             "CP2K_ENV": resolve_build(facility, k["build_id"])["env_script"]}}
+    return result
+
+
+def _label_bench_input(facility, vals, src, name, out_dir, build_id, overwrite, rendered,
+                       frame, layouts, run_timeout_s) -> dict:
+    """kairo SP-1b: a single-point layout scan of a label batch's own input.
+
+    The one input is both SMOKE_INPUT (the first layout, which checks the run
+    at all) and SCAN_INPUT (the other layouts), so no layout runs twice;
+    cp2k_bench_records then takes both stage folders and records every
+    layout as run_type single_point with the label method."""
+    from hpc_codes import launch as _launch
+    _bench.check_args(name, "revPBE", "none")
+    if layouts is None:
+        layouts = str(vals.get("CP2K_SCAN_LAYOUTS") or "").split()
+    layouts = list(dict.fromkeys(str(l) for l in layouts))
+    bad = [l for l in layouts if not re.fullmatch(r"[1-9]\d*x[1-9]\d*", l)]
+    if bad or not layouts:
+        raise ValueError(f"layouts are <ranks>x<threads> such as 16x1 or 4x4: {bad or layouts}")
+    text, info = _bench_label.label_input(str(src), name, frame)
+    warnings = list(info.pop("warnings"))
+    cores = int(vals["CP2K_CORES_PER_NODE"])
+    off = [l for l in layouts if int(l.split("x")[0]) * int(l.split("x")[1]) != cores]
+    if off and not vals.get("CP2K_PARTIAL_NODE"):
+        warnings.append(f"layouts {off} do not use all {cores} cores of a node: launch_plan matches "
+                        "only full-node records on this facility, so those are timed but never planned")
+    tmo = int(run_timeout_s or info["input_walltime_s"] or 0)
+    if tmo < 60:
+        raise ValueError("give run_timeout_s (seconds one single point may take, e.g. 1.5x a "
+                         "measured or estimated time); the input has no WALLTIME to start from")
+    if not run_timeout_s:
+        warnings.append(f"run_timeout_s defaults to the input's WALLTIME ({tmo} s), the per-frame "
+                        "production limit: pass a shorter run_timeout_s to keep the job short")
+    if info["input_walltime_s"] and tmo > info["input_walltime_s"]:
+        warnings.append(f"run_timeout_s {tmo} s is above the input's WALLTIME "
+                        f"({info['input_walltime_s']} s): CP2K stops itself first")
+    need = (len(layouts) * (tmo + _launch.BENCH_RUN_MARGIN_S) + _launch.BENCH_OVERHEAD_S)
+    limit = max(_launch.DURATION_FLOOR_S, math.ceil(need / 60) * 60)
+    if limit > _launch.BENCH_MAX_S:
+        warnings.append(f"the scan needs a {_launch._hms(limit)} job, above the "
+                        f"{_launch._hms(_launch.BENCH_MAX_S)} launch_plan plans for a benchmark: use "
+                        "submit_fields' duration and BENCH_LIMIT_S, and check the queue allows it")
+
+    out = Path(out_dir).expanduser()
+    where = out / "inputs" if rendered else out
+    target = where / f"{name}.inp"
+    existing = [str(t) for t in [target, *(out / f for f in rendered)] if t.exists()]
+    if existing and not overwrite:
+        raise ValueError(f"{existing} exist; pass overwrite=true to replace them")
+    where.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+    result = {"inputs": [str(target)], "build_id": resolve_build(facility, build_id)["build_id"],
+              "source": str(src), **info, "layouts": layouts, "run_timeout_s": tmo,
+              "warnings": warnings,
+              "record_with": {"run_type": "single_point", "input_name": f"{name}.inp",
+                              "stages": ["stage1", "stage2"]}}
+    if rendered:
+        for fname, body in rendered.items():
+            (out / fname).write_text(body)
+            (out / fname).chmod(0o755)
+        result["scripts"] = [str(out / f) for f in rendered]
+        result["submit_fields"] = {
+            "executable": "bash bench_job.sh",
+            "duration": _launch._hms(limit),
+            "environment": {"SMOKE_INPUT": f"{name}.inp", "SCAN_INPUT": f"{name}.inp",
+                            "VALIDATE_INPUT": "none", "SMOKE_LAYOUTS": layouts[0],
+                            "SCAN_LAYOUTS": " ".join(layouts[1:]) or layouts[0],
+                            "SMOKE_TIMEOUT": str(tmo), "SCAN_TIMEOUT": str(tmo),
+                            "BENCH_LIMIT_S": str(limit),
+                            "CP2K_ENV": resolve_build(facility, build_id)["env_script"]}}
     return result
 
 
