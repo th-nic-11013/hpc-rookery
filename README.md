@@ -68,7 +68,7 @@ facility table.
 |---|---|
 | `hpc` (`plugins/hpc/`) | the `hpc-mcp` server and the `hpc-facilities` discovery skill |
 | `hpc-<slug>` (`plugins/hpc-<slug>/`) | that facility's skills only, no server |
-| `yagura`, `hyogo` | their own repositories, listed in the same marketplace |
+| `yagura`, `hyogo` | their own repositories, listed in the Claude Code marketplace |
 
 Claude Code (marketplace `.claude-plugin/marketplace.json`):
 

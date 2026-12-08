@@ -16,3 +16,10 @@ remotemanager.log
 uv.lock
 # personal working notes; anchored so code-pack notes.md and skill_notes/ stay tracked
 /notes/
+# local caches, secrets and OS files
+.hpc_cache/
+.env
+.env.*
+.mypy_cache/
+.ruff_cache/
+.DS_Store
