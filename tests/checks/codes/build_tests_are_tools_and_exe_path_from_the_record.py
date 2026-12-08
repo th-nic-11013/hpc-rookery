@@ -3,7 +3,7 @@ import os
 import pathlib
 import tempfile
 from unittest.mock import patch
-from checks._common import ROOT, local_run_command
+from checks._common import ROOT, linux_shims, local_run_command
 
 LABEL = 'build tests are tools and binary paths come from the record (no hard-wired bin/lmp_mpi)'
 
@@ -60,7 +60,9 @@ def build_tests_are_tools_and_exe_path_from_the_record():
         }
         tool = {"cp2k": server.cp2k_smoke_build, "lammps": server.lammps_smoke_build,
                 "mace": server.mace_smoke_build, "raspa": lambda f: build_check.smoke(f, "raspa")}
-        with patch.object(build_check, "config"), patch.object(build_check, "packs") as packs, \
+        shims = linux_shims(tmp / "shims")      # timeout on macOS
+        with patch.dict(os.environ, {"PATH": shims + os.pathsep + os.environ["PATH"]}), \
+                patch.object(build_check, "config"), patch.object(build_check, "packs") as packs, \
                 patch.object(build_check, "run_command", local_run_command):
             for code, (script, level) in good.items():
                 name = "python" if code == "mace" else f"{code}-bin"

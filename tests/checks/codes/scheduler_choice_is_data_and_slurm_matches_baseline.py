@@ -4,7 +4,7 @@ import subprocess
 import sys
 import tempfile
 from unittest.mock import patch
-from checks._common import ROOT
+from checks._common import ROOT, linux_shims
 
 LABEL = 'scheduler choice is data: the bench scripts run under every dialect, unknown ones are refused'
 
@@ -96,6 +96,7 @@ def scheduler_choice_is_data_and_slurm_matches_baseline():
             _exe(bin_ / "cp2k.psmp", "exit 9\n")
             (tmp / "env.sh").write_text(f"export PATH={bin_}:$PATH\n")
             env = {k: v for k, v in os.environ.items() if k not in JOB_VARS}
+            env["PATH"] = linux_shims(tmp / "shims") + os.pathsep + env["PATH"]   # timeout, lscpu on macOS
             env.update(CP2K_ENV=str(tmp / "env.sh"), SMOKE_INPUT="smoke.inp", SCAN_INPUT="scan.inp",
                        VALIDATE_INPUT="none", SMOKE_LAYOUTS="8x14", SCAN_LAYOUTS="8x14", **{var: "4242"})
             done = subprocess.run(["bash", "bench_job.sh"], cwd=bench, env=env, capture_output=True,
@@ -139,7 +140,7 @@ def scheduler_choice_is_data_and_slurm_matches_baseline():
                 if dialect != "none/local":       # the stub launcher goes on to the binary
                     _exe(tmp / program, f'echo "$*" >> {tmp}/argv\nwhile [ "$1" != "{tmp}/lmp" ]; do shift; done\n"$@"\n')
                 env = {**os.environ, **plan_env, "LMP": str(tmp / "lmp"), "LAYOUTS": "2x4",
-                       "PATH": f"{tmp}:{os.environ['PATH']}"}
+                       "PATH": f"{tmp}:{linux_shims(tmp / 'shims')}:{os.environ['PATH']}"}
                 done = subprocess.run(["bash", str(script)], cwd=tmp, env=env, capture_output=True, text=True,
                                       timeout=120)
                 assert done.returncode == 0, (dialect, done.stdout, done.stderr)

@@ -116,3 +116,19 @@ def local_run_command(facility, cmd, timeout=None):
     if out.returncode:
         raise RuntimeError(out.stderr or out.stdout)
     return out.stdout
+
+
+def linux_shims(where) -> str:
+    """A folder of stand-ins for the GNU/Linux commands the cluster scripts call but macOS lacks
+    (`timeout`, `lscpu`), for checks that run those scripts locally; on Linux the folder stays empty.
+    Returns the folder, to put first on PATH. `timeout N cmd ...` runs cmd without a limit."""
+    import pathlib, shutil
+    d = pathlib.Path(where)
+    d.mkdir(parents=True, exist_ok=True)
+    stubs = {"timeout": ('#!/bin/bash\nwhile [ "${1#-}" != "$1" ]; do case $1 in -k|-s) shift 2;; *) shift;; esac; done\n'
+                        'shift\nexec "$@"\n'), "lscpu": "#!/bin/bash\necho 'CPU(s): 8'\n"}
+    for name, body in stubs.items():
+        if shutil.which(name) is None:
+            (d / name).write_text(body)
+            (d / name).chmod(0o755)
+    return str(d)

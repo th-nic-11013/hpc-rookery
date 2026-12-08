@@ -48,7 +48,9 @@ def parse_lammps_help(lines: list[str]) -> dict:
             on = True
             continue
         if on:
-            if l.startswith("List of individual style options"):
+            # "List of individual style options ..." (to Jul 2026), "Lists of
+            # individual styles included ..." (Sep 2026 on)
+            if l.startswith(("List of individual style", "Lists of individual style")):
                 break
             pkgs += l.split()
     pair = None

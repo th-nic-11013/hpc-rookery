@@ -37,6 +37,13 @@ def build_checks_read_lammps_and_raspa_builds():
     r = b.lammps_verdict(LAMMPS, [l.replace("metatomic", "lj/cut") for l in lines])
     assert not r["ok"] and not r["pair_metatomic"], r
 
+    # LAMMPS 30 Sep 2026 renamed the line after the package list ("Lists of
+    # individual styles ..."): the list must stop there, not run into the styles
+    h = b.parse_lammps_help((FIX / "verlet_lammps_30sep2026_help.txt").read_text().splitlines())
+    assert h["version"] == "30 Sep 2026" and "metatomic" in h["pair_styles"], h["version"]
+    assert h["packages"] == ["EXTRA-COMPUTE", "EXTRA-DUMP", "EXTRA-FIX", "EXTRA-PAIR", "KSPACE", "MC",
+                             "ML-METATOMIC", "MOLECULE", "OPENMP", "RIGID"], h["packages"]
+
     lines = (FIX / "hokusai_raspa3.txt").read_text().splitlines()
     r = b.raspa_verdict(RASPA, lines)
     assert r["ok"] and r["version"] == "3.0.30" and r["raspa_dir_ok"], r

@@ -35,7 +35,12 @@ structure) and the cost, and wait for permission before any submit.
 
 LAMMPS reads a metatomic `.pt`, not a MACE `.model`. Foundation models
 already have one (the `lammps` entry of the MACE pack's model table). A
-fine-tune needs exporting once, in its own folder
+fine-tune written by hyogo's `mace_make_finetune` carries the steps below
+as `export.sh` in its run folder: after training and `bash eval.sh`,
+submit `bash export.sh [LABELS]` there on a CPU node, in the env that has
+mace-torch and metatrain; it writes `export/<name>-f32.pt` and
+`export/export.sha256`, and exits 1 when the check fails. A model trained
+elsewhere needs exporting once, in its own folder
 `~/agent/work/mlmd-<system>/export-<model>/`, on a CPU node of
 `{{LAMMPS_PARTITION}}` (a short job, a few minutes), with the scripts
 beside this skill:
@@ -48,7 +53,10 @@ beside this skill:
 2. `mtt train options-f32.yaml -o <name>-f32.pt` with `SINGLE_HEAD_MODEL`
    replaced and a small `dummy_dataset.xyz` (any extxyz with `energy`)
    in the folder: 0 epochs, it only exports. Float32 is enough for MD and
-   ~1.7x faster than float64.
+   ~1.7x faster than float64. With mace-torch ≥ 0.3.15 (metatrain 2026.4.1
+   pins < 0.3.15) run `python mtt_mace_compat.py train options-f32.yaml -o <name>-f32.pt`
+   instead: plain `mtt` stops with `'Namespace' object has no attribute
+   'lr_params_factors'`.
 3. `python check_export.py --frames <labels>.extxyz --ref <model>.predictions.json --pt <name>-f32.pt --single <name>-default.model`:
    compares with the model's own float64 predictions (from
    `{{SLUG}}-mace-eval`'s `predict.py`) on 3 frames. A float32 export

@@ -10,7 +10,7 @@ rather than hard-coding them. This file is the source of that data; the
 - A64FX compute nodes: set the compiler wrapper via
   `/system/build-refs/a64fx-wrappers/core`, `system` for gcc 13.2.1 with the
   Fujitsu wrappers.
-- Build environment wrapper script, on the login node or as a PJM job: 
+- Build environment wrapper script, on the login node or as a PJM job:
   `bash /system/build-refs/wrappers/work/build.sh`.
 
 ## Ten-D (OpenBLAS) vs Ten-N (BLIS) products

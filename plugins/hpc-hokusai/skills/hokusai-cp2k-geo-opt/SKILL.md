@@ -23,11 +23,15 @@ submitting.
   `submit_job`, `get_job_status`, `fs_tail` / `fs_view`, `fs_download`
   (output and final frame), `cp2k_parse_output` (the hyogo server, reads
   the output), `cp2k_record_from_run` (the timing record),
-  `structure_check` (the yagura server).
+  `structure_check` and `gap_compare` (the yagura server),
+  `search_records` and `compare_structure` (the lit-search server; the
+  literature check, section 3).
 - **Preconditions:** the prerequisites below, and the user's approval of
   the input and the cost.
-- **Done when:** `GEOMETRY OPTIMIZATION COMPLETED`, and the final frame
-  passes `structure_check`. If the run stops before that, restart it
+- **Done when:** `GEOMETRY OPTIMIZATION COMPLETED`, the final frame
+  passes `structure_check`, and the result is checked against the
+  literature ("Check against the literature", section 3), or the user is
+  told the library has no records for this material. If the run stops before that, restart it
   (section 4) or report why it can't continue.
 
 **Prerequisites:**
@@ -172,6 +176,32 @@ Energy rising for several steps in a row, or a gradient that oscillates,
 usually means a noisy SCF: tighten `EPS_SCF` to `1.0E-7`, or switch to
 `CG`. Before handing the optimised structure to AIMD, download the final
 frame and run `structure_check` on it (`hokusai-structure-making`).
+
+### Check against the literature
+
+A converged optimisation is not yet a right one: compare it with what
+papers report before using it. On this machine, on the downloaded files:
+
+1. lit-search's `search_records`, with `material` and `form`, lists the
+   reported values (cell, distances, band gap) with their method. No rows:
+   tell the user the library has nothing for this material and stop here;
+   don't judge it from memory.
+2. lit-search's `compare_structure`, with `structure` = the run's
+   `<PROJECT>-1.restart` or final `.cif` (or an extxyz), `material`,
+   `form` and `method_label` = the functional, checks the composition
+   first (a mismatch means the wrong `form`), then compares the
+   cell per formula unit and the distances, one verdict per record. A plain
+   `.xyz` has no cell. Experiment is at room temperature and DFT at 0 K, so
+   lattice differences under ~0.2 % are not meaningful.
+3. Band gap: `gap_compare` (yagura) with `cp2k_parse_output`'s `gap_ev`
+   and the functional, and the `band_gap` rows of step 1 as references
+   (`kind` = their `conditions.gap_type`, `source` = `<paper_id>:<id>`).
+   Not `compare_structure`'s gap verdict: it doesn't know every hybrid
+   (r²SCANh among them).
+
+Report each verdict with its record, and say so when a record is not
+human-reviewed (`include_unverified=True` is a first look only). A
+`disagree` is a question for the user, not a reason to rerun.
 
 ### Use the result in the next run
 

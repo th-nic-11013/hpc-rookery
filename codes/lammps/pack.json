@@ -13,6 +13,9 @@
     "LAMMPS_EXE": "build_id -> the lmp binary of that software_registry build (several builds can share one env_script)",
     "LAMMPS_LAUNCH": "launch_plan's job-spec templates: {pre_launch, launcher, environment}, with {R} ranks/node, {T} threads/rank, {N} nodes, {env_script} and other values by name",
     "LAMMPS_GPU": "optional: the measured one-GPU layout for MLMD, used by launch_plan(device=\"gpu\") and its device_choice: {partition, cores_per_gpu (what one GPU is billed as), build_id (the GPU build), launch: {pre_launch, launcher, environment} with {T} threads, source (jobs and timings it came from)}; leave it out until a GPU run is timed",
-    "LAMMPS_BENCH": "optional: the MLMD benchmark job of launch_plan(run_type=\"benchmark\") and the mlmd skill's bench_mlmd.sh: {layouts (\"RxT\" or \"CxRxT\": C copies side by side), processes and threads (the CPU job's shape), exclusive, gpu_layouts (with LAMMPS_GPU), limit_s (walltime), run_timeout_s (per run), source}"
+    "LAMMPS_BENCH": "optional: the MLMD benchmark job of launch_plan(run_type=\"benchmark\") and the mlmd skill's bench_mlmd.sh: {layouts (\"RxT\" or \"CxRxT\": C copies side by side), processes and threads (the CPU job's shape), exclusive, gpu_layouts (with LAMMPS_GPU), limit_s (walltime), run_timeout_s (per run), source}",
+    "LAMMPS_BUILD_CORES": "cores of the one-node LAMMPS build job",
+    "LAMMPS_BUILD_JOBS": "parallel compile jobs (cmake --build --parallel N) of that job, low enough that compiles fit in its memory",
+    "LAMMPS_BUILD_WALLTIME": "walltime of the build job, HH:MM:SS"
   }
 }

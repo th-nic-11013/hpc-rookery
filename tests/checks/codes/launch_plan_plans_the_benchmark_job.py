@@ -61,6 +61,7 @@ def launch_plan_plans_the_benchmark_job():
             assert p["layout"] == {"nodes": 1, "ranks_per_node": 112, "threads_per_rank": 1}, p["layout"]
             assert p["basis"]["run_type"] == "benchmark" and p["basis"]["match"] == "none", p["basis"]
             e = p["estimate"]
+            assert p["over_time_s"] == 1800, p.get("over_time_s")   # HOKUSAI OverTimeLimit=30 (F13-7)
             assert e["suggested_duration"] == "00:42:00" and e["worst_case_core_hours"] == 134.4, e   # (2520 s + 1800 s grace) x 112
             benv = p["benchmark"]["environment"]
             assert benv == {"BENCH_LIMIT_S": "2520", "SMOKE_LAYOUTS": "28x4 8x14",

@@ -196,10 +196,16 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
             point per job; more only when the user asked for packing).
         partition: a GPU pack's partition other than its default, among
             the pack's GPU partitions (e.g. "gpu_i"); refused on CPU.
+
+    The result's over_time_s is how long the scheduler lets the job run
+    past its walltime (and bills it); submit_job's worst case adds it.
     """
     result = launch.plan(facility, code, run_type, system, method, build_id, nodes,
                          optimize, steps, hfx_memory_mb, gpus, device, layout, cycles, runs,
                          partition=partition)
+    # kairo F13-7: the scheduler's overtime grace, so a harness's own worst case matches submit_guard's
+    result["over_time_s"] = submit_guard.over_time_s(
+        facility, ((result.get("job_spec") or {}).get("attributes") or {}).get("queue_name"))
     if submit_guard.enabled():
         # G95: submit_job then accepts only this job_spec's resources and attributes.
         result["job_spec"]["plan_signature"] = submit_guard.sign(facility, result["job_spec"])

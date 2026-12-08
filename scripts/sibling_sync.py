@@ -39,6 +39,10 @@ COPIES = [
     # the MACE scorer: hyogo's mace_make_finetune ships it in every run folder (eval/predict.py), the
     # mace-eval skill uploads this copy (kairo live-mace-1 gap 5)
     ("codes/mace/eval/scripts/predict.py", "hyogo", "hyogo/mace/predict.py"),
+    # the metatomic export: hyogo's mace_make_finetune ships them in every run folder (export/), the
+    # lammps-mlmd skill's hand recipe uses these copies (VL-2)
+    ("codes/lammps/mlmd/scripts/select_head_cpu.py", "hyogo", "hyogo/mace/export/select_head_cpu.py"),
+    ("codes/lammps/mlmd/scripts/check_export.py", "hyogo", "hyogo/mace/export/check_export.py"),
 ]
 SHIMS = {"yagura": "yagura/mcp_server.py", "hyogo": "hyogo/mcp_server.py"}
 
