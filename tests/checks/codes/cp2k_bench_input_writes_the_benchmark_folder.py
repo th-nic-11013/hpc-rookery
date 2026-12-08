@@ -146,7 +146,7 @@ def cp2k_bench_input_writes_the_benchmark_folder():
         assert rows == [["sys-smoke", *L.split("x")] for L in smoke] + [["sys", *L.split("x")] for L in scan], rows
         assert not (status / "stage3").exists() or not list((status / "stage3").glob("sys*")), status
 
-        # --- a facility whose launcher is mpirun (PARAM Seva's Open MPI build)
+        # --- a facility whose launcher is mpirun (Seva's Open MPI build)
         values["v"] = mpirun
         out2 = tmp / "bench-mpirun"
         r2 = server.cp2k_bench_input("hokusai", str(fx / "clean.xyz"), "sys", str(out2), scripts=True)

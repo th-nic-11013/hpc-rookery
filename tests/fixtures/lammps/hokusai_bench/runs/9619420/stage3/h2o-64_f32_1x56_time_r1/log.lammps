@@ -3,7 +3,7 @@ LAMMPS (4 Jul 2026)
 # Timing run: NVT at 300 K. nwarm untimed steps (TorchScript optimises the model on
 # its first calls), then nsteps timed steps: the last "Loop time" line is the timing.
 include         ${inputs}/common.in
-include         /lustre/home/thnic123/software/mlip/2026.10/bench/inputs/common.in
+include         /lustre/home/hpcuser1/software/mlip/2026.10/bench/inputs/common.in
 # Shared start of every MLMD benchmark run (included by md_time.in and md_valid.in).
 # Command-line variables: data (LAMMPS data file), types (pair_coeff include),
 # model (metatomic .pt), seed (velocity seed).
@@ -11,7 +11,7 @@ units           metal
 atom_style      atomic
 boundary        p p p
 read_data       ${data}
-read_data       /lustre/home/thnic123/software/mlip/2026.10/bench/structures/h2o-64.data
+read_data       /lustre/home/hpcuser1/software/mlip/2026.10/bench/structures/h2o-64.data
 Reading data file ...
   orthogonal box = (0 0 0) to (12.4138 12.4138 12.4138)
   1 by 1 by 1 MPI processor grid
@@ -22,7 +22,7 @@ Reading data file ...
 # MACE-MP-0 medium through metatomic; interaction range 12 A (2 layers x 6 A).
 # newton pair on (the default) is required by pair_style metatomic.
 pair_style      metatomic ${model} device cpu uncertainty_threshold off
-pair_style      metatomic /lustre/home/thnic123/software/mlip/2026.10/bench/models/mace-mp-0-medium-f32.pt device cpu uncertainty_threshold off
+pair_style      metatomic /lustre/home/hpcuser1/software/mlip/2026.10/bench/models/mace-mp-0-medium-f32.pt device cpu uncertainty_threshold off
 
 This is an unamed model
 =======================
@@ -37,7 +37,7 @@ Please cite the following references when using this model:
 
 Running simulation on cpu device with float32 data
 include         ${types}
-include         /lustre/home/thnic123/software/mlip/2026.10/bench/structures/h2o-64.types.in
+include         /lustre/home/hpcuser1/software/mlip/2026.10/bench/structures/h2o-64.types.in
 # LAMMPS types 1..2 = H O
 pair_coeff * * 1 8
 

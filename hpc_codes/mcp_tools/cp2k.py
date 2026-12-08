@@ -376,7 +376,7 @@ def cp2k_record_from_run(facility: str, parsed: dict, nodes: int, like: str | No
         build_id: the software_registry build; omit to use like's, or the default.
         date: YYYY-MM-DD; omit for the date CP2K stamped at its start.
             That stamp is the compute node's clock, which can be hours off
-            (PARAM Seva: ~10 h): prefer the scheduler's start date
+            (Seva: ~10 h): prefer the scheduler's start date
             (get_job_status: status.meta_data.start_time) when you have it.
             With job_id and no date, the result warns that the stamp was used.
         tag: id part instead of the functional, e.g. "pbe0-hse06cell" when

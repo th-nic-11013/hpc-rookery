@@ -128,7 +128,7 @@ def parse_listcpu(text: str, user: str | None = None) -> dict:
 def _listcpu(facility: str, project_id: str) -> tuple[dict, str]:
     """Run listcpu for one project; return the parse and the login name."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", project_id or ""):
-        raise ValueError(f"project id {project_id!r} is not a HOKUSAI project (e.g. RB230090)")
+        raise ValueError(f"project id {project_id!r} is not a HOKUSAI project (e.g. RB000000)")
     out = run_command(facility, f'echo "ROOKERY_USER=$USER"; listcpu -p {project_id}')
     first, _, rest = out.partition("\n")
     user = first.split("=", 1)[1].strip() if first.startswith("ROOKERY_USER=") else None

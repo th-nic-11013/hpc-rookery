@@ -6,7 +6,7 @@ moment it's registered — nothing here to update per facility.
 
     .venv/bin/python tests/live_smoke.py                    # read-only, every facility
     .venv/bin/python tests/live_smoke.py --job rikyu        # + submit a real job there
-    .venv/bin/python tests/live_smoke.py --job hokusai --account rb230090
+    .venv/bin/python tests/live_smoke.py --job hokusai --account <your-project>
 
 Needs a working ~/.hpc-agent/<slug>.json and real SSH access for each
 registered facility.

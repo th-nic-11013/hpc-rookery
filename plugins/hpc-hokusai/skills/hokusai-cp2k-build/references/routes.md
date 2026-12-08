@@ -18,9 +18,9 @@ Sources: [I] machine-prep inventory 2026-12-07 §2; [VC] verlet CP2K hand-over
 | verlet (no scheduler, vq) | Toolchain script with system gcc, Open MPI and OpenBLAS, `-j 32`, about 1 hour as a vq job; no site fix. | [I], [VC] |
 | verlet | `ulimit -s unlimited` in the job for r2SCAN (the default 8192 KiB is too small). | [I], [VC] |
 | verlet | 2026.2 installers use `retrieve_package`, not `download_pkg` (procedure step 4). | [I], [VC] |
-| PARAM Seva | Compute nodes lack the glibc headers: build on the login node. The facility fact is `"prep": {"build_target": "login"}`. | [I], [SP] |
-| PARAM Seva | Open MPI 5 has no PMI2: start CP2K with `mpirun`, not `srun`. | [I], [SP] |
-| PARAM Seva | The system Python is 3.9; rookery's remote scripts need 3.10 or newer (`CP2K_PYTHON`). | [I], [SP] |
+| Seva | Compute nodes lack the glibc headers: build on the login node. The facility fact is `"prep": {"build_target": "login"}`. | [I], [SP] |
+| Seva | Open MPI 5 has no PMI2: start CP2K with `mpirun`, not `srun`. | [I], [SP] |
+| Seva | The system Python is 3.9; rookery's remote scripts need 3.10 or newer (`CP2K_PYTHON`). | [I], [SP] |
 
 ## cmake-homebrew (Mac)
 

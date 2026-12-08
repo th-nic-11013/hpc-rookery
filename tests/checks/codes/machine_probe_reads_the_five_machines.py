@@ -19,7 +19,7 @@ def machine_probe_reads_the_five_machines():
     through run_command and on this machine, and its facts JSON honours the
     recorded probe outputs for all five machines in the prep-dev brief: Mac
     arm64, verlet 2xP100 (no scheduler), DGX Spark aarch64 GB10, HOKUSAI
-    (Slurm+modules), PARAM Seva (Open MPI 5, no PMI2 on compute). Task T1
+    (Slurm+modules), Seva (Open MPI 5, no PMI2 on compute). Task T1
     of the machine-prep inventory: hardware + toolchain + scheduler in one
     facts JSON, extended into facility_probe rather than forked."""
     from hpc_codes import machine_probe, probe, server

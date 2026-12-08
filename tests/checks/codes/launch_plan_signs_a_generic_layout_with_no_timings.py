@@ -9,7 +9,7 @@ LABEL = 'launch_plan with no timings on a facility: a generic, flagged, signed l
 
 
 def launch_plan_signs_a_generic_layout_with_no_timings():
-    """On PARAM Seva (no cp2k benchmark records) launch_plan refused with
+    """On Seva (no cp2k benchmark records) launch_plan refused with
     "No cp2k timings at all", so with the submit guard on (G95) there was no
     signed spec and not even the benchmark that fills the records could run
     (kairo Seva probe). Now it returns a generic layout (every core, 4/2/1

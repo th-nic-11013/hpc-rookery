@@ -29,7 +29,7 @@ from ase.io import read, write
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "structures"
-CP2K = Path("/lustre/home/thnic123/software/cp2k/bench")
+CP2K = Path("/lustre/home/hpcuser1/software/cp2k/bench")
 
 
 def water_from_cp2k(inp):

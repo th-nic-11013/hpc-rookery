@@ -1,4 +1,4 @@
-[RB230090] Large Scale Quantum Mechnical Calcuations: Computation and Analysis
+[RB000000] Large Scale Quantum Mechnical Calcuations: Computation and Analysis
 Node/User      Used(h)    Limit(h)    Used(%)    Expiry date
 -----------  ---------  ----------  ---------  -------------
 mpc          2320866.2   3019161.6       76.9     2027-03-31
@@ -11,6 +11,6 @@ member2*       17780.8           -          -     2026-08-21
 member3      1565828.9           -          -     2027-03-31
 member4       25057.0           -          -     2027-03-31
 member5           139.3           -          -     2027-03-31
-thnic123        8745.7           -          -     2027-03-31
+hpcuser1        8745.7           -          -     2027-03-31
 member6        2970.5           -          -     2027-03-31
 

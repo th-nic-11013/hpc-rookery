@@ -1,10 +1,10 @@
 ENV=ok
-BIN=/home/thnic123/software/mlip/2026.10/lammps-cpu-d3/bin/lmp_mpi
+BIN=/home/hpcuser1/software/mlip/2026.10/lammps-cpu-d3/bin/lmp_mpi
 
 Large-scale Atomic/Molecular Massively Parallel Simulator - 4 Jul 2026
 Git info (metatomic / e0596a5)
 
-Usage example: /home/thnic123/software/mlip/2026.10/lammps-cpu-d3/bin/lmp_mpi -var t 300 -echo screen -in in.alloy
+Usage example: /home/hpcuser1/software/mlip/2026.10/lammps-cpu-d3/bin/lmp_mpi -var t 300 -echo screen -in in.alloy
 
 List of command-line options supported by this LAMMPS executable:
 

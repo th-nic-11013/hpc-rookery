@@ -27,7 +27,7 @@ def ssh_failures_say_down_name_or_settings():
             self.returncode, self.stdout, self.stderr = rc, out, err
 
     class Frontend:
-        ssh = "ssh -o ConnectTimeout=10 -p 22 -q nobody@10.2.65.226"
+        ssh = "ssh -o ConnectTimeout=10 -p 22 -q nobody@192.0.2.26"
         timeout, max_timeouts = 5, 3
 
         def __init__(self, result=None, exc=None):
@@ -41,15 +41,15 @@ def ssh_failures_say_down_name_or_settings():
     def probe(rc, err):
         return lambda cmd, **kw: subprocess.CompletedProcess(cmd, rc, "", err)
 
-    DOWN = "ssh: connect to host 10.2.65.226 port 22: Operation timed out"
+    DOWN = "ssh: connect to host 192.0.2.26 port 22: Operation timed out"
     NAME = "ssh: Could not resolve hostname leapfrog: nodename nor servname provided, or not known"
-    KEY = "nobody@10.2.65.226: Permission denied (publickey)."
+    KEY = "nobody@192.0.2.26: Permission denied (publickey)."
     slug = "hokusai"
     var = f"{config.get_facility(slug).env_prefix}_CONFIG"
     previous = os.environ.get(var)
     with tempfile.TemporaryDirectory() as d:
         cfg = os.path.join(d, "hokusai.json")
-        json.dump({"ssh": {"host": "nobody@10.2.65.226"}}, open(cfg, "w"))
+        json.dump({"ssh": {"host": "nobody@192.0.2.26"}}, open(cfg, "w"))
         os.environ[var] = cfg
         try:
             def run(frontend, probe_fn):
@@ -66,7 +66,7 @@ def ssh_failures_say_down_name_or_settings():
             assert "probably wrong" not in msg, msg
             args = sp.call_args.args[0]
             assert "-q" not in args and "BatchMode=yes" in args and args[-1] == "true", args
-            assert args.index("nobody@10.2.65.226") > args.index("BatchMode=yes"), args
+            assert args.index("nobody@192.0.2.26") > args.index("BatchMode=yes"), args
 
             msg, _ = run(Frontend(Result(255)), probe(255, NAME))
             assert "does not resolve" in msg and "VPN" in msg, msg
@@ -93,7 +93,7 @@ def ssh_failures_say_down_name_or_settings():
 
             # get_frontend adds ConnectTimeout once, and keeps the user's own
             assert f"ConnectTimeout={m.SSH_CONNECT_TIMEOUT_S}" in m.get_frontend(slug).ssh
-            json.dump({"ssh": {"host": "nobody@10.2.65.226"},
+            json.dump({"ssh": {"host": "nobody@192.0.2.26"},
                        "computer": {"ssh_insert": "-o ConnectTimeout=30"}}, open(cfg, "w"))
             line = m.get_frontend(slug).ssh
             assert "ConnectTimeout=30" in line and line.count("ConnectTimeout") == 1, line
