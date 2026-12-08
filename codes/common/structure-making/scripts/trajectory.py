@@ -21,6 +21,13 @@ from pathlib import Path
 
 import numpy as np
 
+#: O groups for rdf pairs (water vs framework O of a wet MOF), from the first
+#: selected frame and kept by index: O_water = exactly two H within WATER_OH
+#: and no C within CARB_CO; O_carboxylate = a C within CARB_CO; O_framework =
+#: every O that is not water. As yagura/framework.py's o_groups (the round-4
+#: hand count, swap_counts.py); a copy, since this file also ships alone.
+WATER_OH, CARB_CO = 1.2, 1.5
+O_GROUPS = ("O_water", "O_carboxylate", "O_framework")
 C_CM_PER_FS = 2.99792458e-5   # speed of light: wavenumber (cm^-1) = frequency (1/fs) / c
 MAX_BINS = 1000
 
@@ -100,6 +107,23 @@ def _select(el, elements):
     return np.isin(el, elements)
 
 
+def o_groups(el, X0, cell) -> dict:
+    """{O_water, O_carboxylate, O_framework: atom indices} from one frame."""
+    ox, h, c = (np.where(el == e)[0] for e in ("O", "H", "C"))
+    inv = np.linalg.inv(cell)
+
+    def near(a, b, cut):
+        if not len(a) or not len(b):
+            return np.zeros((len(a), len(b)), bool)
+        d = (X0[a] @ inv)[:, None, :] - (X0[b] @ inv)[None, :, :]
+        d -= np.round(d)
+        return np.linalg.norm(d @ cell, axis=2) < cut
+
+    carb = near(ox, c, CARB_CO).any(axis=1)
+    water = (near(ox, h, WATER_OH).sum(axis=1) == 2) & ~carb
+    return {"O_water": ox[water], "O_carboxylate": ox[carb], "O_framework": ox[~water]}
+
+
 def _widths(cells):
     vol = np.abs(np.linalg.det(cells))
     return np.stack([vol / np.linalg.norm(np.cross(cells[:, (i + 1) % 3], cells[:, (i + 2) % 3]),
@@ -154,18 +178,29 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
     if not 0 < r_max <= half + 1e-9:
         raise ValueError(f"r_max must be above 0 and at most half the smallest perpendicular cell "
                          f"width, {half:.3f} A, or the minimum image misses pairs")
+    warnings = []
     edges = np.linspace(0.0, r_max, bins + 1)
     r = 0.5 * (edges[1:] + edges[:-1])
     shell = 4 / 3 * np.pi * (edges[1:] ** 3 - edges[:-1] ** 3)
     vol = np.abs(np.linalg.det(cells))
     inv = np.linalg.inv(cells)
     out = []
+    groups = None
     for p in pairs:
         a, _, b = p.partition("-")
         if not a or not b:
-            raise ValueError(f"pairs are element pairs like 'O-H'; got {p!r}")
-        ia, ib = np.where(_select(el, [a]))[0], np.where(_select(el, [b]))[0]
-        npairs = len(ia) * (len(ib) - 1 if a == b else len(ib))
+            raise ValueError(f"pairs are element pairs like 'O-H' (or an O group: "
+                             f"{', '.join(O_GROUPS)}); got {p!r}")
+        if groups is None and (a in O_GROUPS or b in O_GROUPS):
+            groups = o_groups(el, X[0], cells[0])
+            for g in O_GROUPS:
+                if not len(groups[g]):
+                    warnings.append(f"no {g} atoms in the first frame")
+        ia, ib = (groups[x] if x in O_GROUPS else np.where(_select(el, [x]))[0] for x in (a, b))
+        if not len(ia) or not len(ib):
+            raise ValueError(f"{p}: no {a if not len(ia) else b} atoms (O groups come from the "
+                             "first selected frame)")
+        npairs = len(ia) * len(ib) - len(np.intersect1d(ia, ib))
         if not npairs:
             raise ValueError(f"{p}: only one {a} atom, so no pairs")
         g, counts = np.zeros(bins), np.zeros(bins)
@@ -177,8 +212,7 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
                 d = Fa[s:s + chunk, None, :] - Fb[None, :, :]
                 d -= np.round(d)
                 dist = np.linalg.norm(d @ cells[f], axis=2)
-                if a == b:
-                    dist[ia[s:s + chunk, None] == ib[None, :]] = np.inf
+                dist[ia[s:s + chunk, None] == ib[None, :]] = np.inf
                 h += np.histogram(dist, edges)[0]
             counts += h
             g += h * vol[f] / npairs
@@ -202,7 +236,8 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
                       "coordination": "mean number of B atoms within r of an A atom"},
             "r": [round(float(v), 4) for v in r], "pairs": out, "r_max": r_max, "bins": bins,
             "frames_used": t["frames_used"], "frames_in_file": t["frames_in_file"],
-            "cell_source": t["cell_source"], "warnings": []}
+            "cell_source": t["cell_source"], "warnings": warnings,
+            **({"o_groups": {g: int(len(v)) for g, v in groups.items()}} if groups else {})}
 
 
 def _msd_fft(U):
