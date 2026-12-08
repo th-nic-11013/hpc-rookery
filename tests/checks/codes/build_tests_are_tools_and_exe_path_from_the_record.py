@@ -14,7 +14,7 @@ def build_tests_are_tools_and_exe_path_from_the_record():
     writes one software_registry record from a build log + check result, and
     the fixed binary path comes from the record's exe_path (or the check
     result's binary), never a hard-wired bin/lmp_mpi / bin/raspa3 (the verlet
-    lesson). The record uses the widened test_status.level enum (PROPOSAL)."""
+    lesson). The record uses the schema's test_status.level enum."""
     from hpc_codes import build_check, records, server
 
     # _binary_path: exe_path from the record, else the conventional name

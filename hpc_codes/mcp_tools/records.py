@@ -166,9 +166,9 @@ def records_from_build(facility: str, build_id: str, code: str, version: str,
     software_registry record and append it (unless dry_run). The binary path
     (exe_path) is read from check_result's `binary` field, never hard-wired:
     the verlet lesson (`bin/lmp_mpi` broke whenever the install layout differed)
-    is why this field exists. The record's test_status.level is the widened
+    is why this field exists. The record's test_status.level is the schema's
     enum (none | import | version | smoke | h2o-32 | two-node | regtest-smoke |
-    regtest - see the PROPOSAL commit). This tool never marks a build default.
+    regtest). This tool never marks a build default.
 
     Returns {"build_id", "record", "appended" (bool), ...} (or {"dry_run": true,
     "record", "appended": false} when dry_run).
@@ -184,7 +184,7 @@ def records_from_build(facility: str, build_id: str, code: str, version: str,
         toolchain: compiler + MPI + math, e.g. 'GCC 13.2, Open MPI 4.1.6, MKL'.
         install_path: build folder on the facility, with ~ for home.
         env_script: file to source before running the binary.
-        test_level: the highest test that was run (see the widened enum).
+        test_level: the highest test that was run (the schema's levels).
             Left out: the level of a *_smoke_build result, else "none". A smoke
             result cannot be recorded at another level.
         dry_run: build and validate the record but append nothing.

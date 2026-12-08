@@ -366,7 +366,7 @@ def records_from_build(facility: str, build_id: str, code: str, version: str,
     """Build a software_registry record from a build log tail and a check
     result, then append unless dry_run. Nothing is invented: `exe_path` comes
     from the check result's `binary` field (or the build dict's own `exe_path`);
-    writes the widened `test_status.level` (PROPOSAL commit). Never marks a
+    writes the schema's `test_status.level`. Never marks a
     build default; never writes outside this facility's user-scope file.
     """
     if not isinstance(check_result, dict) or "ok" not in check_result:

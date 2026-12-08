@@ -61,7 +61,7 @@ records_from_build's test_status.level).
 
 **6. Record** — `records_from_build` (build log + check result) appends one
 `software_registry` record: build_id, facility, code, version, variant (the
-record follows the proposed widened schema), toolchain, install_path, exe_path,
+per the records schema), toolchain, install_path, exe_path,
 env_script, test_status, default, date — the only way later steps find the
 binary.
 

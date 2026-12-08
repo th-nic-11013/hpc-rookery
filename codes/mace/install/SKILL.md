@@ -46,7 +46,7 @@ yes. Do **not** call it without that yes (D1).
   `torch.cuda.is_available` after the install, and when the default is wrong,
   say so and leave the CUDA index to the user.
 - cueq stays optional (a metatomic/cueq overlay venv is not in the registry
-  yet — hidden install H2; see the PROPOSAL for the test levels).
+  yet — hidden install H2).
 
 ## 4. Check
 
