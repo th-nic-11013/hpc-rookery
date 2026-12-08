@@ -77,9 +77,8 @@ def _match(route: dict, machine: dict) -> bool:
     cpu = machine.get("cpu") or {}
     for key, want in when.items():
         if key == "conda_ok":
-            # a conda binary or uv can make one
-            live = bool(tc.get("conda", {}).get("path") or tc.get("uv")) == bool(want)
-            if not live:
+            # the conda routes call `conda`: uv cannot stand in for it
+            if bool(tc.get("conda", {}).get("path")) != bool(want):
                 return False
         elif key == "arm64":
             if (machine.get("arch") == "aarch64") != bool(want):

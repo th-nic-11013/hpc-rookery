@@ -46,7 +46,7 @@ routes:
     download_mb: 2500
   - id: conda-forge
     when:
-      conda_ok: true          # a conda/mamba binary exists (or uv can make one)
+      conda_ok: true          # a conda binary exists (the script calls it)
     route: conda-forge
     why: "conda-forge ships CP2K for linux-64 and osx-arm64 without a local toolchain build"
     script: |

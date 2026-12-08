@@ -13,7 +13,7 @@ routes:
     script: |
       uv venv $PREFIX/venv && . $PREFIX/venv/bin/activate
       uv pip install torch  # --index-url .../cuda per probe's M_GPU_CUDA
-      uv pip install mace-torch fpsample  # fpsample is REQUIRED: without it MACE silently falls back to random selection (HOKUSAI lesson)
+      uv pip install mace-torch=={version} fpsample  # fpsample is REQUIRED: without it MACE silently falls back to random selection (HOKUSAI lesson)
     work: package
     cores: 4
     time_s: 2400
@@ -28,7 +28,7 @@ routes:
     script: |
       uv venv $PREFIX/venv && . $PREFIX/venv/bin/activate
       uv pip install torch
-      uv pip install mace-torch fpsample
+      uv pip install mace-torch=={version} fpsample
     work: package
     cores: 4
     time_s: 2400
@@ -42,7 +42,7 @@ routes:
     why: "conda env mace-gpu (torch+CUDA build from conda-forge/official channel); fpsample required (HOKUSAI lesson)"
     script: |
       conda create -y -n mace-gpu python=3.11
-      conda run -n mace-gpu pip install mace-torch torch fpsample
+      conda run -n mace-gpu pip install mace-torch=={version} torch fpsample
     work: package
     cores: 4
     time_s: 3600

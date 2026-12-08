@@ -24,9 +24,11 @@ def prep_install_runs_package_plans_only():
     with tempfile.TemporaryDirectory() as tmp, \
             patch.dict(os.environ, {"HOME": tmp, "HPC_SUBMIT_GUARD": "1"}), \
             patch.object(prep.subprocess, "run", never), patch.object(prep, "run_command", never):
-        for name in ("verlet-2xP100", "hokusai-login", "mac-arm64", "dgx-spark-gb10"):
+        spark = machine("dgx-spark-gb10")
+        with_uv = {**spark, "toolchain": {**spark["toolchain"], "uv": "/home/u/.local/bin/uv"}}
+        for m in [machine(n) for n in ("verlet-2xP100", "hokusai-login", "mac-arm64")] + [with_uv]:
             for code in ("cp2k", "lammps", "mace"):
-                p = server.prep_plan("test", code, machine(name))
+                p = server.prep_plan("test", code, m)
                 if not p["script"]:
                     continue
                 work = next(r["work"] for r in prep._routes(code)["routes"] if r["id"] == p["route_id"])
