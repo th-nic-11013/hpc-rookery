@@ -56,7 +56,7 @@ def launch_plan_signs_a_generic_layout_with_no_timings():
             js = p["job_spec"]
             assert js["resources"] == {"node_count": 1, "processes_per_node": 28,
                                        "cpu_cores_per_process": 4}, js["resources"]
-            assert js.get("plan_signature", "").startswith("g95.v1."), "the generic plan is not signed"
+            assert js.get("plan_signature", "").startswith("g95.r1."), "the generic plan is not signed"
 
             # the guard takes it, within budget, for a short first benchmark
             spec = {**copy.deepcopy(js), "name": "bench", "executable": "cp2k.psmp -i bench.inp",
@@ -91,4 +91,4 @@ def launch_plan_signs_a_generic_layout_with_no_timings():
             assert far["basis"]["match"] == "none" and "default_layout" not in far["basis"], far["basis"]
             assert "recorded cases" in far["basis"]["why"], far["basis"]
             for plan in (exact, near, far):
-                assert plan["job_spec"].get("plan_signature", "").startswith("g95.v1.")
+                assert plan["job_spec"].get("plan_signature", "").startswith("g95.r1.")
