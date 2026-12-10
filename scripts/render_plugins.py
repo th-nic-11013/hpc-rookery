@@ -31,7 +31,7 @@ from pathlib import Path
 #: mcp.json, the configuring and reproducing skills, pyproject.toml's
 #: Repository). This fork installs from itself; upstream is
 #: ("https://github.com/william-dawson/hpc-rookery", "main").
-REPO_URL, INSTALL_REF = "https://github.com/th-nic-11013/hpc-rookery", "hokusai-probed-facts"
+REPO_URL, INSTALL_REF = "https://github.com/th-nic-11013/hpc-rookery", "main"
 REPO_GIT_URL = f"{REPO_URL}.git"
 INSTALL_SOURCE = f"git+{REPO_GIT_URL}@{INSTALL_REF}"
 # yagura and hyogo are their own repositories (split 2026-11-13), each its

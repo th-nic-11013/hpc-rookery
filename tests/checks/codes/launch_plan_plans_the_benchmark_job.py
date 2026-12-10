@@ -57,7 +57,7 @@ def launch_plan_plans_the_benchmark_job():
                                        "exclusive_node_use": True}, js["resources"]
             assert js["attributes"] == {"duration": "00:42:00", "queue_name": "mpc"}, js["attributes"]
             assert "launcher" not in js and "pre_launch" not in js, js
-            assert js.get("plan_signature", "").startswith("g95.v1."), "the benchmark plan is not signed"
+            assert js.get("plan_signature", "").startswith("g95.r1."), "the benchmark plan is not signed"
             assert p["layout"] == {"nodes": 1, "ranks_per_node": 112, "threads_per_rank": 1}, p["layout"]
             assert p["basis"]["run_type"] == "benchmark" and p["basis"]["match"] == "none", p["basis"]
             e = p["estimate"]

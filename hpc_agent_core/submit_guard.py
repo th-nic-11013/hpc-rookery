@@ -5,10 +5,14 @@ MCP server's environment (``HPC_SUBMIT_GUARD=1`` in the server entry), so
 interactive work and hand-written specs (TMMC, GCMC, run.sh wrappers) are
 unaffected. With it on:
 
-- launch_plan signs its job_spec: ``job_spec["plan_signature"]`` carries
+- launch_plan signs its job_spec: ``job_spec["plan_signature"]`` names
   the plan's resources and attributes with an HMAC over them. The key lives
-  in ``~/.hpc-agent/submit_guard.key`` (created on first use, mode 0600),
-  so there is no server state and a signature survives a server restart.
+  in ``~/.hpc-agent/submit_guard.key`` (created on first use, mode 0600).
+  The signature is a short reference, ``g95.r1.<24 hex>`` (L7-SIG: a model
+  retyped the ~500-character self-contained form and dropped characters):
+  the signed form it stands for is kept in ``~/.hpc-agent/submit_plans/``
+  (mode 0600, pruned after PLAN_KEEP_DAYS), so it survives a server restart.
+  The self-contained ``g95.v1.<payload>.<mac>`` form is still accepted.
 - submit_job refuses a spec with no valid signature, or whose resources or
   attributes differ from the signed ones. The agent may add name,
   directory, executable (and the other script fields), attributes.duration,
@@ -43,6 +47,7 @@ import json
 import os
 import re
 import secrets
+import time
 from pathlib import Path
 
 from hpc_agent_core import config
@@ -51,6 +56,10 @@ from hpc_agent_core.models import JobAttributes, JobSpec, ResourceSpec
 ENV = "HPC_SUBMIT_GUARD"
 KEY_PATH = "~/.hpc-agent/submit_guard.key"
 PREFIX = "g95.v1"
+REF_PREFIX = "g95.r1"                       # L7-SIG: the short reference launch_plan hands out
+PLAN_DIR = "~/.hpc-agent/submit_plans"      # <ref id>.json: {"signature": <the g95.v1 form>}
+REF_ID = re.compile(r"^[0-9a-f]{24}$")      # the first 24 hex of the v1 form's HMAC (96 bits)
+PLAN_KEEP_DAYS = 60
 
 #: attributes the agent may set itself; every other attribute is the plan's.
 FREE_ATTRIBUTES = {"duration", "account"}
@@ -102,14 +111,64 @@ def _mac(payload: bytes) -> str:
     return hmac.new(_key(), payload, hashlib.sha256).hexdigest()
 
 
-def sign(facility: str, job_spec: dict) -> str:
-    """The plan_signature for a launch_plan job_spec on `facility`."""
+def sign_full(facility: str, job_spec: dict) -> str:
+    """The self-contained g95.v1 signature (payload and HMAC) for a job_spec on `facility`."""
     payload = _canon({"facility": facility, **_normal(job_spec.get("resources"), job_spec.get("attributes"))})
     return f"{PREFIX}.{base64.urlsafe_b64encode(payload).decode().rstrip('=')}.{_mac(payload)}"
 
 
+def _plan_dir() -> Path:
+    return Path(PLAN_DIR).expanduser()
+
+
+def sign(facility: str, job_spec: dict) -> str:
+    """The plan_signature for a launch_plan job_spec on `facility`: the short reference g95.r1.<id>, its signed
+    form stored under PLAN_DIR (L7-SIG)."""
+    full = sign_full(facility, job_spec)
+    rid = full.rsplit(".", 1)[1][:24]
+    d = _plan_dir()
+    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = d / f"{rid}.json"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump({"signature": full}, f)
+    _prune(d)
+    return f"{REF_PREFIX}.{rid}"
+
+
+def _prune(d: Path) -> None:
+    """Drop stored plans older than PLAN_KEEP_DAYS (best effort)."""
+    cut = time.time() - PLAN_KEEP_DAYS * 86400
+    try:
+        for p in d.glob("*.json"):
+            if p.stat().st_mtime < cut:
+                p.unlink()
+    except OSError:
+        pass
+
+
+def _resolve(signature: str) -> str | None:
+    """The g95.v1 form a g95.r1 reference stands for (its stored file, whose HMAC must start with the id), or
+    the signature itself when it is not a reference; None for a reference with no valid stored form."""
+    sig = (signature or "").strip()
+    if not sig.startswith(REF_PREFIX + "."):
+        return sig
+    rid = sig[len(REF_PREFIX) + 1:]
+    if not REF_ID.match(rid):
+        return None
+    try:
+        full = json.loads((_plan_dir() / f"{rid}.json").read_text()).get("signature")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(full, str) or not full.rsplit(".", 1)[-1].startswith(rid):
+        return None
+    return full
+
+
 def _signed(signature: str) -> dict | None:
-    """The payload a signature carries, or None when it is not one of ours."""
+    """The payload a signature carries (a g95.r1 reference: its stored form's), or None when it is not one of
+    ours."""
+    signature = _resolve(signature)
     parts = (signature or "").strip().split(".")
     if len(parts) != 4 or ".".join(parts[:2]) != PREFIX:
         return None
@@ -231,8 +290,9 @@ def check_signature(facility: str, spec: JobSpec) -> None:
                          "only asks to show, check or read, do not submit.")
     signed = _signed(spec.plan_signature)
     if signed is None:
-        raise ValueError(REFUSED + "plan_signature is not valid (altered, or from another key). Use the "
-                         "job_spec launch_plan returns, unchanged.")
+        raise ValueError(REFUSED + "plan_signature is not valid (altered, from another key, or a reference "
+                         "whose stored plan is gone). Use the job_spec launch_plan returns, unchanged, or call "
+                         "launch_plan again.")
     if signed.get("facility") != facility:
         raise ValueError(REFUSED + f"plan_signature was made for facility {signed.get('facility')!r}, "
                          f"not {facility!r}. Call launch_plan for {facility!r}.")

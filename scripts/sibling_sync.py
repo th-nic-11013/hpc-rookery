@@ -18,11 +18,16 @@ keeps three kinds of copy, refreshed from their checkouts next to this one
     python3 scripts/sibling_sync.py           # copy the manifests and scripts in
     python3 scripts/sibling_sync.py --check   # exit 1 if any copy differs
 
-A sibling that is not checked out is reported and skipped (CI has none).
+Copies come from each sibling's trunk (origin/main, else main; $<REPO>_REF
+names another ref), never from whatever branch its checkout is on, so a
+sibling sitting on a feature branch is not reported as drift. --worktree
+reads the checkout's files instead (to test a sibling branch before it
+merges). A sibling that is not checked out is reported and skipped (CI has
+none); one that is not a git repository is read from its files.
 """
 import argparse
 import os
-import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -53,14 +58,33 @@ def sibling(repo: str) -> Path | None:
     return path if path.is_dir() else None
 
 
-def shim_body(path: Path) -> str:
-    text = path.read_text()
+def trunk(root: Path, repo: str) -> str | None:
+    """The ref to read: $<REPO>_REF, else origin/main, else main; None if root is not a repo."""
+    refs = [os.environ[f"{repo.upper()}_REF"]] if os.environ.get(f"{repo.upper()}_REF") else ["origin/main", "main"]
+    for ref in refs:
+        if subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "-q", f"{ref}^{{commit}}"],
+                          capture_output=True).returncode == 0:
+            return ref
+    return None
+
+
+def read(root: Path, repo: str, path: str, worktree: bool) -> bytes:
+    ref = None if worktree else trunk(root, repo)
+    if ref is None:
+        return (root / path).read_bytes()
+    return subprocess.run(["git", "-C", str(root), "show", f"{ref}:{path}"],
+                          capture_output=True, check=True).stdout
+
+
+def shim_body(text: str) -> str:
     return text[text.index("\nimport sys"):]
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--check", action="store_true", help="exit 1 if any copy differs")
+    ap.add_argument("--worktree", action="store_true",
+                    help="read the siblings' checked-out files, not their trunk")
     a = ap.parse_args()
     missing = sorted({repo for _, repo, _ in COPIES if sibling(repo) is None})
     for repo in missing:
@@ -70,18 +94,19 @@ def main() -> int:
         root = sibling(repo)
         if root is None:
             continue
-        src, dst = root / theirs, ROOT / mine
-        if dst.exists() and src.read_bytes() == dst.read_bytes():
+        src, dst = read(root, repo, theirs, a.worktree), ROOT / mine
+        where = "checkout" if a.worktree else (trunk(root, repo) or "checkout")
+        if dst.exists() and src == dst.read_bytes():
             continue
         if a.check:
-            stale.append(f"{mine} differs from {repo}/{theirs}")
+            stale.append(f"{mine} differs from {repo}/{theirs} ({where})")
         else:
-            shutil.copyfile(src, dst)
-            print(f"updated {mine} from {repo}/{theirs}")
-    ours = shim_body(ROOT / "hpc_agent_core" / "mcp_server.py")
+            dst.write_bytes(src)
+            print(f"updated {mine} from {repo}/{theirs} ({where})")
+    ours = shim_body((ROOT / "hpc_agent_core" / "mcp_server.py").read_text())
     for repo, path in SHIMS.items():
         root = sibling(repo)
-        if root is not None and shim_body(root / path) != ours:
+        if root is not None and shim_body(read(root, repo, path, a.worktree).decode()) != ours:
             stale.append(f"{repo}/{path} differs from hpc_agent_core/mcp_server.py "
                          "(deliberate copies: change all three together)")
     if stale:

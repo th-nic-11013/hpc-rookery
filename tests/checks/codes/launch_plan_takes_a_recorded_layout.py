@@ -54,7 +54,7 @@ def launch_plan_takes_a_recorded_layout():
             assert picked["layout"] == {"nodes": 1, "ranks_per_node": 8, "threads_per_rank": 14}, picked["layout"]
             js = picked["job_spec"]
             assert js["resources"] == {"node_count": 1, "processes_per_node": 8, "cpu_cores_per_process": 14}
-            assert js["plan_signature"].startswith("g95.v1.") and \
+            assert js["plan_signature"].startswith("g95.r1.") and \
                 js["plan_signature"] != default["job_spec"]["plan_signature"]
             assert "OMP_NUM_THREADS" in js["environment"] and js["environment"]["OMP_NUM_THREADS"] == "14"
             assert picked["basis"]["match"] == "exact" and "as asked (layout=)" in picked["basis"]["why"]
