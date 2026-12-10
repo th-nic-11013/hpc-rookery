@@ -30,7 +30,13 @@ yagura/mcp_server.py and hyogo/mcp_server.py, in their own repositories,
 carry a deliberate copy of this check: the three import nothing from each
 other. scripts/sibling_sync.py --check compares the copies when those
 checkouts sit next to this one.
+A third rule, for calls: a fixed-choice argument sent as a JSON-quoted
+string (`'"top"'` for `top`) is unquoted, only when the unquoted text is one
+of the schema's allowed values (L7-QLIT: Sonnet and RiVault models did it in
+the l7-r5 loop); anything else is passed on unchanged, so the SDK's own check
+still refuses it.
 """
+import json
 import sys
 from typing import Any
 
@@ -97,6 +103,42 @@ def _unknown_argument_message(tools: list[Any], name: str,
             "restart the session.")
 
 
+def _allowed_values(prop: Any) -> list[Any]:
+    """The fixed values a property schema allows (enum / const, also under
+    anyOf / oneOf), or []."""
+    if not isinstance(prop, dict):
+        return []
+    out = list(prop.get("enum") or [])
+    if "const" in prop:
+        out.append(prop["const"])
+    for key in ("anyOf", "oneOf"):
+        for sub in prop.get(key) or []:
+            out += _allowed_values(sub)
+    return out
+
+
+def _unquote_choices(tools: list[Any], name: str,
+                     arguments: dict[str, Any]) -> dict[str, Any]:
+    """`arguments` with each JSON-quoted string that unquotes to one of its
+    property's allowed values unquoted (L7-QLIT); the rest unchanged."""
+    tool = next((t for t in tools if t.name == name), None)
+    props = ((tool.input_schema or {}).get("properties") if tool else None) or {}
+    out = dict(arguments)
+    for k, v in arguments.items():
+        if not (isinstance(v, str) and len(v) >= 2 and v[0] == v[-1] == '"'):
+            continue
+        allowed = _allowed_values(props.get(k))
+        if not allowed or v in allowed:
+            continue
+        try:
+            inner = json.loads(v)
+        except ValueError:
+            continue
+        if isinstance(inner, str) and inner in allowed:
+            out[k] = inner
+    return out
+
+
 class MCPServer(_SDKServer):
     """The SDK's MCPServer, refusing tool arguments a tool does not take and
     listing input schemas with their `$ref`s inlined."""
@@ -126,4 +168,8 @@ class MCPServer(_SDKServer):
                       "unknown tool arguments will be ignored", file=sys.stderr)
         if message:
             raise _ArgumentError(message)
+        try:
+            arguments = _unquote_choices(await self.list_tools(), name, arguments or {})
+        except Exception:  # never let the unquoting break a call: pass the call on as sent
+            pass
         return await super().call_tool(name, arguments, *args, **kwargs)
