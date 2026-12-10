@@ -20,7 +20,11 @@ def pack_values(facility: str, code: str) -> dict:
 def resolve_build(facility: str, code: str, build_id: str | None = None) -> dict:
     """The software_registry record to use: the named one, else the default."""
     filters = {"code": code, **({"build_id": build_id} if build_id else {"default": True})}
-    hits = [r for r in records.query(facility, "software_registry", filters) if not r.get("removed")]
+    # L7-SUP (2026-12-10): a build replaced by a later record (`supersedes`, append-only corrections) is skipped,
+    # else the old default kept winning after mace-0.3.14-uv-gpu superseded mace-0.3.15-uv-gpu on the Spark
+    gone = set() if build_id else records.superseded(facility, "software_registry")   # a named build still resolves
+    hits = [r for r in records.query(facility, "software_registry", filters)
+            if not r.get("removed") and r.get("build_id") not in gone]
     if not hits:
         known = [r["build_id"] for r in records.query(facility, "software_registry", {"code": code})
                  if not r.get("removed")]
