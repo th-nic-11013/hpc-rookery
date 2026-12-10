@@ -28,7 +28,7 @@ hpc = connect_sync(
     pinned_params(
         "https://github.com/th-nic-11013/hpc-rookery.git",
         "hpc-mcp",
-        ref="hokusai-probed-facts",
+        ref="main",
     ),
     mode="lazy",
     cache_dir=CACHE_DIR,
