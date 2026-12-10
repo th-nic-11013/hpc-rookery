@@ -8,7 +8,9 @@ def mace_check_build(facility: str, build_id: str | None = None, model: str | No
     """Check that the recorded MACE build and the pack's foundation models
     are ready on the cluster, before a fine-tune or an MLMD run: the env
     script exists and sources, mace-torch imports at the recorded version
-    (with torch and its CUDA), and each model of the facility's MACE model
+    (with torch and its CUDA), the venv's installed packages agree with
+    each other's requirements (a pip check, extras whose packages are all
+    installed included: metatrain[mace] pins mace-torch), and each model of the facility's MACE model
     table is there with its recorded sha256, its float32 copy
     (<model>-f32.model, for float32 training) and its replay data (the
     recorded size). Read-only, no permission step needed.
@@ -16,6 +18,7 @@ def mace_check_build(facility: str, build_id: str | None = None, model: str | No
     Returns {"ok" (build and every checked model fine; a missing float32
     copy is reported, not part of ok), "build_id", "env_script_ok",
     "python_path", "mace_version", "torch_version", "torch_cuda",
+    "deps_ok" (null: not checked, packaging missing), "dependency_conflicts",
     "models": {name: {model, dtype, model_ok, sha256_ok, f32_copy,
     f32_copy_ok, replay, replay_ok}}, "problems", "guard_budget_present",
     "guard_budget_core_hours"}.

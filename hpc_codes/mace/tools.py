@@ -4,9 +4,59 @@ Read-only, like cp2k_check_build: the env script sources, mace-torch imports at 
 version, and each model of the pack's model table (MACE_MODELS) is there with its recorded
 sha256, its float32 copy and its replay data. kairo's S0 gate for a MACE run.
 """
+import base64
+
 from hpc_agent_core import config
 from hpc_codes import packs, probe
 from hpc_codes.cp2k.tools import _home_path, _run_with_exit
+
+
+# L7-PIN (Spark, 2026-12-09): mace-torch 0.3.15 imported fine, but metatrain 2026.4.1 pins mace-torch <0.3.15, and
+# the L2 exports failed (lr_params_factors) after a 13 h fine-tune. A pip-check over the venv's installed metadata
+# (no pip needed: uv venvs have none; packaging is a dependency of torch's stack): every installed distribution's
+# requirements, and those of each extra whose packages are all installed (metatrain[mace]), must hold.
+# Read-only; prints DEPS_BAD=<what> per conflict, then DEPS=ok|bad (unchecked without packaging).
+_DEPS_CHECK = """
+import importlib.metadata as md
+try:
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name as cn
+except Exception:
+    print("DEPS=unchecked"); raise SystemExit
+dists = [d for d in md.distributions() if d.metadata["Name"]]
+have = {cn(d.metadata["Name"]): d.version for d in dists}
+bad = []
+for d in dists:
+    reqs = []
+    for s in d.requires or []:
+        try:
+            reqs.append(Requirement(s))
+        except Exception:
+            pass
+    base = [r for r in reqs if not r.marker or r.marker.evaluate({"extra": ""})]
+    used = []
+    for e in d.metadata.get_all("Provides-Extra") or []:
+        er = [r for r in reqs if r not in base and r.marker and r.marker.evaluate({"extra": e})]
+        if er and all(cn(r.name) in have for r in er):
+            used += er
+    for r in base + used:
+        v = have.get(cn(r.name))
+        if v is None:
+            if r in base:
+                bad.append(f"{d.metadata['Name']} {d.version} requires {r}, not installed")
+        elif r.specifier and not r.specifier.contains(v, prereleases=True):
+            bad.append(f"{d.metadata['Name']} {d.version} requires {r}, has {v}")
+for b in sorted(set(bad)):
+    print("DEPS_BAD=" + b)
+print("DEPS=" + ("bad" if bad else "ok"))
+"""
+
+
+def _deps_line() -> str:
+    """The shell line running _DEPS_CHECK with the sourced env's python (base64, so no shell quoting)."""
+    b64 = base64.b64encode(_DEPS_CHECK.encode()).decode()
+    return (f"python -c \"import base64; exec(base64.b64decode('{b64}').decode())\" 2>&1 "
+            "| grep -E '^DEPS(_BAD)?=' || echo DEPS=failed")
 
 
 def _f32_copy(model: str) -> str:
@@ -29,7 +79,8 @@ def check_build(facility: str, build_id: str | None = None, model: str | None = 
              'echo "PY=$(command -v python)"',
              "python -c \"import mace, torch; print('MACE=' + mace.__version__); "
              "print('TORCH=' + torch.__version__); print('CUDA=' + str(torch.version.cuda))\" 2>&1 "
-             "| grep -E '^(MACE|TORCH|CUDA)=' || echo IMPORT=failed"]
+             "| grep -E '^(MACE|TORCH|CUDA)=' || echo IMPORT=failed",
+             _deps_line()]
     for i, name in enumerate(names):
         m = table[name]
         path = _home_path(m["model"])
@@ -51,6 +102,11 @@ def check_build(facility: str, build_id: str | None = None, model: str | None = 
         problems.append("mace-torch does not import after sourcing the env script")
     elif version != str(build.get("version")):
         problems.append(f"mace-torch {version} imports, the record says {build.get('version')}")
+    conflicts = [l.split("=", 1)[1].strip() for l in out if l.startswith("DEPS_BAD=")]
+    deps = get("DEPS")
+    deps_ok = True if deps == "ok" else False if deps == "bad" or conflicts else None
+    if deps_ok is False:
+        problems.append("dependency conflicts in the venv (pip check): " + "; ".join(conflicts or [deps]))
     models = {}
     for i, name in enumerate(names):
         m = table[name]
@@ -75,7 +131,8 @@ def check_build(facility: str, build_id: str | None = None, model: str | None = 
     guard = probe.guard_fields(facility)
     return {"ok": not problems, "build_id": build["build_id"], "env_script_ok": get("ENV") == "ok",
             "python_path": get("PY") or None, "mace_version": version, "torch_version": get("TORCH") or None,
-            "torch_cuda": get("CUDA") or None, "models": models, "problems": problems,
+            "torch_cuda": get("CUDA") or None, "deps_ok": deps_ok, "dependency_conflicts": conflicts,
+            "models": models, "problems": problems,
             # informational (not part of ok), as cp2k_check_build
             "guard_budget_present": guard["budget_present"],
             "guard_budget_core_hours": guard["budget_core_hours"]}
