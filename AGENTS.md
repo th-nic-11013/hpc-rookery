@@ -40,6 +40,12 @@ History and the per-machine repos: [`docs/history.md`](docs/history.md).
   trees, and run directories extend the same idea — they belong under
   `~/agent/work/`. The skill templates tell agents this; tool behavior stays
   path-explicit and doesn't silently reroot.
+- **Code and workflow skills go here; yagura and hyogo are the toolbox.**
+  A skill holding a code's or a workflow's know-how lives in `codes/` or a
+  facility plugin, even when it only calls their tools. Skills for running a
+  kairo stage (gates, budgets, hand-ups) stay in kairo's `skills/` and point
+  here for the know-how; a skill for developing one repository (like hyogo's
+  `hyogo-intake`) stays in that repository.
 - **The MCP server must never fail to start.** Per-facility config is read
   lazily, at tool-call time, never at import time.
 - **Never write to stdout in server code** — MCP stdio transport uses it
