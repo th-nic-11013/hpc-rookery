@@ -75,7 +75,7 @@ def submit_guard_takes_only_signed_launch_plan_specs():
             plan = server.launch_plan("hokusai", "cp2k", "aimd_step", uio, nodes=1)
             js = plan["job_spec"]
             sig = js.get("plan_signature", "")
-            assert sig.startswith("g95.v1."), js
+            assert sig.startswith("g95.r1."), js
             key = home / ".hpc-agent" / "submit_guard.key"
             assert key.exists() and (key.stat().st_mode & 0o777) == 0o600, oct(key.stat().st_mode)
 
@@ -104,6 +104,26 @@ def submit_guard_takes_only_signed_launch_plan_specs():
             # a forged or edited signature is refused
             refused({**good, "plan_signature": sig[:-4] + "0000"}, "not valid")
             refused({**good, "plan_signature": "made-up"}, "not valid")
+            # L7-SIG: the signature is a short reference; its signed form is stored (0600) and the
+            # self-contained g95.v1 form is still taken; a reference with no (or a swapped) stored form is refused
+            assert len(sig) < 40, sig
+            rid = sig.split(".")[-1]
+            stored = home / ".hpc-agent" / "submit_plans" / f"{rid}.json"
+            assert stored.exists() and (stored.stat().st_mode & 0o777) == 0o600, oct(stored.stat().st_mode)
+            full = json.loads(stored.read_text())["signature"]
+            assert full.startswith("g95.v1.") and full.rsplit(".", 1)[1].startswith(rid), full
+            n = len(submitted)
+            submit({**good, "plan_signature": full})
+            assert len(submitted) == n + 1, "the self-contained form was refused"
+            refused({**good, "plan_signature": "g95.r1." + "0" * 24}, "not valid", "launch_plan again")
+            refused({**good, "plan_signature": "g95.r1.../../x"}, "not valid")
+            plan2 = server.launch_plan("hokusai", "cp2k", "aimd_step", uio, nodes=2)
+            rid2 = plan2["job_spec"]["plan_signature"].split(".")[-1]
+            saved = stored.read_text()
+            stored.write_text((home / ".hpc-agent" / "submit_plans" / f"{rid2}.json").read_text())
+            refused(good, "not valid")                    # the 1-node reference now holds the 2-node plan
+            stored.write_text(saved)
+            submit(good)
             # a signature for another facility is refused
             from hpc_agent_core import submit_guard
             other = submit_guard.sign("rikyu", js)
