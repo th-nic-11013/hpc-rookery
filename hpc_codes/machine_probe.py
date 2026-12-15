@@ -34,6 +34,10 @@ if [ -r /proc/cpuinfo ] && grep -q 'model name' /proc/cpuinfo 2>/dev/null; then
   M_CPU_MODEL=$(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //')
   M_CPU_FLAGS=$(grep -m1 '^flags' /proc/cpuinfo | sed 's/^flags.*: //')
   M_CPU_THREADS=$(grep -c '^processor' /proc/cpuinfo 2>/dev/null)
+  # physical cores = distinct (socket, core) pairs; nproc honours the login
+  # node's affinity limit (1 on HOKUSAI) and "cpu cores" is per socket
+  M_CPU_CORES=$(awk '/^physical id/{p=$NF} /^core id/{print p"/"$NF}' /proc/cpuinfo 2>/dev/null | sort -u | wc -l | tr -d ' ')
+  [ "${M_CPU_CORES:-0}" -gt 0 ] 2>/dev/null || M_CPU_CORES=
 elif command -v sysctl >/dev/null 2>&1; then
   M_CPU_MODEL=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)
   M_CPU_FLAGS="$(sysctl -n machdep.cpu.features 2>/dev/null) $(sysctl -n machdep.cpu.leaf7_features 2>/dev/null)"
@@ -240,5 +244,10 @@ def probe(facility: str, local: bool = False) -> dict:
     else:
         from hpc_agent_core.middleware import run_command
         text = run_command(facility, body, timeout=120)
+    machine = parse(text.splitlines())
+    # the full ~150-flag list is output bloat; interesting_flags keeps the
+    # decisive ones and flags_n says how many the node has (TG-MP7)
+    flags = machine["cpu"].pop("flags", None) or []
+    machine["cpu"]["flags_n"] = len(flags)
     return {"facility": facility, "node": "local" if local else "login",
-            "machine": parse(text.splitlines())}
+            "machine": machine}

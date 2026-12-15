@@ -116,7 +116,8 @@ def _match(route: dict, machine: dict) -> bool:
             if ((machine.get("disk_free_mb") or 0) // 1024) < want:
                 return False
         elif key == "cpu_flags_all":
-            if not all(f in (cpu.get("flags") or []) for f in want):
+            have = cpu.get("flags") or [f for f, on in (cpu.get("interesting_flags") or {}).items() if on]
+            if not all(f in have for f in want):
                 return False
         # anything unknown in `when` is not a gap in the engine: it fails
         # the match, so a new key only ever narrows what a route claims.
