@@ -288,6 +288,30 @@ def _from_run_directory(path: str, directory: str | None) -> str:
     return posixpath.relpath("/" + target, "/" + run_dir)
 
 
+def _absolute_directives(script: str, spec: JobSpec, home: str) -> str:
+    """The script with --chdir and $HOME-relative --input/--output/--error absolute.
+
+    A relative --chdir resolves against wherever sbatch runs, so a saved
+    script submitted from inside the run directory doubled it (gap TG-AL30).
+    home is the login node's absolute $HOME; the lines are rewritten, not
+    re-rendered, so facility headers keep their own spelling otherwise.
+    """
+    def absolute(path: str) -> str:
+        return posixpath.normpath(posixpath.join(home, path))
+
+    wanted = {"chdir": norm_path(spec.directory) if spec.directory else None}
+    for flag, path in (("input", spec.stdin_path), ("output", spec.stdout_path),
+                       ("error", spec.stderr_path)):
+        wanted[flag] = home_relative(path) if spec.directory else None
+    out = []
+    for line in script.splitlines(keepends=True):
+        m = re.match(r"#SBATCH --(chdir|input|output|error)=(\S+)", line)
+        if m and wanted.get(m.group(1)) and not m.group(2).startswith("/"):
+            line = f"#SBATCH --{m.group(1)}={absolute(wanted[m.group(1)])}" + line[m.end():]
+        out.append(line)
+    return "".join(out)
+
+
 class SlurmBackend(SchedulerBackend):
     def __init__(self, facility: str, name: str = "slurm", jobs_dir: str = "agent/jobs",
                  has_accounting: bool = True,
@@ -453,8 +477,15 @@ class SlurmBackend(SchedulerBackend):
         (gap G71).
         """
         stamp = time.strftime("%Y%m%d-%H%M%S")
+        script = self.render_script(spec)
+        if spec.directory:
+            # The saved script gets absolute paths (gap TG-AL30); a login
+            # node that does not answer with one keeps the relative spelling.
+            home = run_command(self.facility, 'printf %s "$HOME"').strip()
+            if home.startswith("/"):
+                script = _absolute_directives(script, spec, home)
         script_path = write_remote_file(
-            self.facility, f"{self._jobs_dir}/{spec.name}-{stamp}.sh", self.render_script(spec)
+            self.facility, f"{self._jobs_dir}/{spec.name}-{stamp}.sh", script
         )
         command = f"sbatch --parsable {shlex.quote(script_path)}"
         if spec.directory:

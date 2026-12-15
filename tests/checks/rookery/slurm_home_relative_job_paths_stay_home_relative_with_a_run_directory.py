@@ -98,7 +98,8 @@ def slurm_home_relative_job_paths_stay_home_relative_with_a_run_directory():
         # Run directory under $HOME: submit_job and a hand resubmission agree.
         where, saved = submit(spec("~/runs/fleet"))
         assert where == want, (where, saved)
-        assert "#SBATCH --output=../../logs/fleet.out" in pathlib.Path(saved).read_text()
+        # TG-AL30: the saved script spells --chdir and the paths absolute.
+        assert f"#SBATCH --output={home}/logs/fleet.out" in pathlib.Path(saved).read_text()
         assert by_hand(saved) == want, by_hand(saved)
 
         # A symlinked run directory: '..' climbs the link's target, so only
