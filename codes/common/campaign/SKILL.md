@@ -11,6 +11,20 @@ many frames runs as a **fleet**: one job whose nodes each run a lane that
 claims the next frame, runs it, and retires it. Resubmitting the same
 job continues where it stopped. `campaign_status` reads where it stands.
 
+## Contract
+
+- **Reads:** the campaign root on the cluster (the tree below), frame
+  inputs made by the code's input-writing skill, and earlier `campaign`
+  records.
+- **Writes:** `run_fleet.sh` and the frame tree under the campaign root;
+  the fleet's outputs and state folders on the cluster; a `campaign`
+  record only with `record=true`.
+- **Tools:** `fs_upload`, `fs_mv`, `submit_job`, `campaign_status`.
+- **Preconditions:** frame inputs exist; the user's yes to the submit spec
+  and cost, and to any move of frames between state folders.
+- **Done when:** the user knows how many frames are done, how many are
+  left, and why each frame needing attention is there.
+
 ## The layout
 
 `scripts/run_fleet.sh` (beside this file) writes this tree under the
@@ -102,6 +116,3 @@ after their permission. Never move a frame that is running.
 {{SLUG}}-records skill) and returns its id. Take one at milestones (before
 changing the method for the failed frames, when a round ends), not on
 every check: a snapshot holds every frame.
-
-**Done when:** the user knows how many frames are done, how many are
-left, and why each frame needing attention is there.

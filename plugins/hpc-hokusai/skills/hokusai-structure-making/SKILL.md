@@ -16,6 +16,24 @@ Writing it in one code's input format is in that code's subfolder:
 When another code needs a converter, add a subfolder beside `cp2k/`. Keep
 this file code-neutral.
 
+## Contract
+
+- **Reads:** the user's structure (CIF, XYZ, PDB, POSCAR or SMILES) and,
+  for CP2K, `cp2k/cp2k.md`; after an MD run, its trajectory.
+- **Writes:** an ordered extended XYZ and a `README` per system under
+  `~/agent/work/<project>/structures/<system>/` on the cluster; locally
+  the converted files and check output; analysis JSON for trajectories.
+- **Tools:** `structure_to_extxyz`, `cif_inspect`, `structure_check`,
+  `framework_check`, `trajectory_monitor`, `structure_stretch_xh`,
+  `cp2k_kinds`, `cp2k_make_subsys`, `trajectory_rdf`, `trajectory_msd`,
+  `trajectory_vdos`, `gap_compare`, `pdos_read`, `fs_mkdir`, `fs_upload`.
+- **Preconditions:** the structure's source is known; the user's yes
+  before any structure edit (occupancy choice, supercell, added or moved
+  atoms).
+- **Done when:** the structure is one ordered cell that passed the checks
+  and sits on the cluster with its `README`; report the files, a table of
+  cell, atom count and formula, check results and caveats.
+
 ## The common format: extended XYZ
 
 Every tool here reads **extended XYZ with the cell on line 2**
@@ -151,7 +169,7 @@ Report to the user: the files written, a table of cell, atom count and
 formula, the check results, and caveats (unrelaxed geometry, short C-H,
 experimental cell). Then hand over to the code's subfolder.
 
-## Analyse a trajectory
+## 5. Analyse a trajectory
 
 After an MD run, three yagura tools read the trajectory: multi-frame
 extended XYZ, or CP2K's `PROJECT-pos-1.xyz`, which has no cell, so pass

@@ -20,11 +20,18 @@ plan doesn't cover the submits.
   (`notes/<campaign>/`, e.g. `notes/gcmc-uio66-water/`), with a `results/`
   folder, a written plan with a cost table, and one notebook entry per
   decision or result. Run folders on the cluster go under `~/agent/work/<campaign>/`.
+- **Tools:** this map calls few tools itself; its stage skills carry the
+  calls: `structure_cell_transform`, `structure_check`, `framework_check`,
+  `trajectory_monitor`, `raspa_parse_output`, `mlip_select_frames`,
+  `mlip_committee`, `mlip_check_dataset`, `cp2k_make_labels`,
+  `cp2k_collect_labels`, `labels_compare`, `submit_job`.
+- **Preconditions:** the stage skills' own preconditions; the user's yes
+  at the time of each submit, and for any structure edit or production run.
 - **Done when:** the stage the user asked for is reported with its numbers
   and checks, every tool gap met on the way is logged, and the next step's
   cost is put to the user.
 
-## The two questions
+## 1. The two questions
 
 | question | answer comes from | stage skills |
 |---|---|---|
@@ -34,7 +41,7 @@ plan doesn't cover the submits.
 Question B uses the answer to A only to choose loadings, so it can start
 once A gives the full-pore loading.
 
-## A. Uptake: GCMC, then TMMC
+## 2. A. Uptake: GCMC, then TMMC
 
 1. **Setup** (`hokusai-raspa-gcmc`): rigid framework, TIP4P/2005 water,
    UFF LJ for the framework, DFT charges symmetrised per atom type, Ewald,
@@ -62,7 +69,7 @@ once A gives the full-pore loading.
    UiO-66 result: dry below P/P0(exp) ≈ 0.30, full above ≈ 0.32 at 116–120 per
    conventional cell; barrier 124–144 kT. Only N ≈ 0 and N ≈ full are equilibrium states.
 
-## B. Water-loaded frames for an MLIP
+## 3. B. Water-loaded frames for an MLIP
 
 Write the plan with a cost table first (step costs below), and get the
 user's decisions on: tool gaps (build first, or not), the model for MD,
@@ -123,7 +130,7 @@ MD length, the thin-cell check, D3 in the labels.
    dispersion; that is consistent only if the model adds D3 at run time,
    as in earlier rounds.
 
-## C. Monte Carlo with the fine-tuned model: what runs here
+## 4. C. Monte Carlo with the fine-tuned model: what runs here
 
 RASPA is classical: the loading in A and the placements in B come from the
 force field, and the fine-tuned MACE model enters at the MD step (B5). That

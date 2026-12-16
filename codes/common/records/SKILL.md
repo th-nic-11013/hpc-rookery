@@ -40,7 +40,7 @@ The full field list is in `schema.yaml` beside this file (provisional,
 | `benchmarks_provenance` | user | `id` | the job IDs behind a `benchmarks` record |
 | `campaign` | user | `id` | a snapshot of a many-frame campaign: every frame's state, attempts, SCF steps, wall time, failure reason |
 
-## Query
+## 1. Query
 
 ```text
 records_query(facility="{{SLUG}}", record_type="benchmarks",
@@ -63,7 +63,7 @@ records_query(facility="{{SLUG}}", record_type="benchmarks",
 - `records_check(facility="{{SLUG}}")` validates every record and the links
   between them. Run it after appending several records.
 
-## Append
+## 2. Append
 
 Build the record as a mapping following `schema.yaml`, then:
 
@@ -139,7 +139,7 @@ records_append(facility="{{SLUG}}", record_type="benchmarks", record={...})
   `removed`) is not an append. Tell the user; the file is theirs to edit
   (`~/.hpc-agent/records/{{SLUG}}/<type>.yaml`).
 
-## Sharing a benchmark
+## 3. Sharing a benchmark
 
 User-scope benchmarks help only this user. Shared records live in the
 hpc-rookery repository (`facilities/{{SLUG}}/records/benchmarks.yaml`). To share one:
