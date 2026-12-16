@@ -86,6 +86,8 @@ repo-wide, not a per-machine template.
   the spec assumes one facility per API deployment.
 - `render_job_script` — preview the fully-defaulted batch script without
   submitting and without touching the scheduler.
+- `submit_packs` — submit every job of packed batches in one call, under
+  `submit_job`'s checks and a summed budget, each job sent once.
 - `get_drained_nodes` — nodes currently down/drained, and why.
 - `get_node_availability` — per node of one partition, idle cores and the
   memory still allocatable, and which nodes can take a job of a given size

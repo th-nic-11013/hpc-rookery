@@ -33,7 +33,8 @@ def cp2k_pack_jobs(facility: str, batch_dir: str, remote_dir: str, plan: dict,
     After it: fs_upload batch_dir to remote_dir (the scripts go with the
     inputs), cp2k_check_input(facility, <remote_dir>/<check_input>), then
     for each job render_job_script(facility, spec), show it, and
-    submit_job(facility, spec). Each spec runs `bash pack-NN.sh` in
+    submit_job(facility, spec), or submit them all with
+    submit_packs(facility, [batch_dir]) (packs.json keeps each spec). Each spec runs `bash pack-NN.sh` in
     remote_dir; the launcher (srun with the binding) is inside the script.
 
     K: the most frames whose budget (seconds per frame x safety) fits a
@@ -94,7 +95,7 @@ def cp2k_pack_jobs(facility: str, batch_dir: str, remote_dir: str, plan: dict,
                            max_hours, safety, frame_s, first)
     for p in res["packs"]:
         (root / p["script"]).write_text(p.pop("text"))
-    old["packs"] += [{k: p[k] for k in ("index", "script", "frames")} |
+    old["packs"] += [{k: p[k] for k in ("index", "script", "frames", "spec")} |
                      {"duration": res["duration"], "remote_dir": remote_dir} for p in res["packs"]]
     pj.write_text(json.dumps(old, indent=1) + "\n")
     rd = remote_dir.rstrip("/")

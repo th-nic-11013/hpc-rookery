@@ -30,7 +30,7 @@ from pathlib import Path
 import hpc_mcp  # noqa: F401 -- import for its side effect: registers every facility
 from hpc_agent_core.mcp_server import MCPServer
 
-from hpc_agent_core import config, middleware, submit_guard
+from hpc_agent_core import config, middleware, submit_batch, submit_guard
 from hpc_agent_core.compute import node_check
 from hpc_agent_core.middleware import (
     download_file,
@@ -351,6 +351,12 @@ def submit_job(facility: str, spec: SpecArg, dry_run: Annotated[bool, Field(desc
     backend = get_backend(facility)
     if dry_run:
         return submit_guard.dry_run(facility, spec, backend)
+    _check_submit(facility, spec, backend)
+    return backend.submit(spec)
+
+
+def _check_submit(facility: str, spec: JobSpec, backend) -> None:
+    """Every check between a spec and backend.submit, for submit_job and submit_packs alike."""
     submit_guard.check_dependency(spec, backend)
     guarded = submit_guard.enabled()
     if guarded:
@@ -359,7 +365,35 @@ def submit_job(facility: str, spec: SpecArg, dry_run: Annotated[bool, Field(desc
     backend.validate_spec(spec)
     if guarded:
         submit_guard.check_budget(facility, spec)
-    return backend.submit(spec)
+
+
+@mcp.tool()
+@_configured_facility_tool
+def submit_packs(facility: str, batch_dirs: list[str],
+                 dry_run: Annotated[bool, Field(description=DRY_RUN)] = False) -> dict:
+    """Submit every job of one or more packed batches (the folders
+    cp2k_pack_jobs wrote: each packs.json keeps one spec per job) in one
+    call. Upload the batch folders first. Show the user the number of jobs
+    and core-hours (dry_run=True) before submitting unless they asked to
+    just run it.
+
+    Each job passes exactly submit_job's checks, and with the submit guard
+    on the worst cases of all jobs together (those already submitted from
+    these folders included) must be within the budget. All jobs are checked
+    first: if one is refused, nothing is submitted.
+
+    Submitted jobs are recorded in <batch_dir>/submitted-<facility>.json and
+    are not submitted again. A submit that fails stops the call and returns
+    what was submitted; the failed job is recorded with job_id null and is
+    not retried, because it may be queued: check the scheduler, and only if
+    it is not there delete its entry and call again.
+
+    Args:
+        facility: Facility slug, e.g. "hokusai". See get_facilities().
+        batch_dirs: local batch folders, each with a packs.json.
+        dry_run: Check only; submit and record nothing.
+    """
+    return submit_batch.submit_packs(facility, batch_dirs, get_backend(facility), _check_submit, dry_run)
 
 
 @mcp.tool()

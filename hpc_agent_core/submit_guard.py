@@ -328,6 +328,27 @@ def check_budget(facility: str, spec: JobSpec) -> None:
             f"submit_guard.budget_core_hours in {config.config_path(facility)}.")
 
 
+def check_batch_budget(facility: str, jobs: list[tuple[str | None, float]]) -> None:
+    """Raise when the summed worst cases of several jobs, as (account, core_hours), are over the budget
+    (submit_packs, TG-AL27a). One number for the budget covers all the jobs together; a mapping is
+    summed per account. No budget configured: no check, as for one job."""
+    section = config.file_config(facility).get("submit_guard") or {}
+    per_account = isinstance(section, dict) and isinstance(section.get("budget_core_hours"), dict)
+    totals: dict = {}
+    for account, core_hours in jobs:
+        key = account if per_account else None
+        totals[key] = totals.get(key, 0) + core_hours
+    for account, total in totals.items():
+        b = budget(facility, account if per_account else (jobs[0][0]))
+        if b is not None and round(total, 2) > b:
+            raise ValueError(
+                REFUSED + f"the worst cases of the batch's jobs (already submitted ones included) add up to "
+                f"{total:g} core-h, over the budget of {b:g} core-h for {facility}"
+                + (f" account {account}" if account else "")
+                + ". Submit fewer or shorter jobs, or ask the user to raise "
+                f"submit_guard.budget_core_hours in {config.config_path(facility)}.")
+
+
 def check_dependency(spec: JobSpec, backend) -> None:
     """Raise unless custom_attributes.dependency (when given) is one Slurm dependency on job ids and the
     facility's scheduler is Slurm: another backend would drop it and start the job at once (kairo F2-1).

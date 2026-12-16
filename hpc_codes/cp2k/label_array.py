@@ -189,6 +189,8 @@ def pack(batch: dict, plan: dict, remote_dir: str, name: str, frames: list[str] 
                 "pre_launch": js.get("pre_launch"), "environment": dict(js.get("environment") or {}),
                 "resources": dict(res),
                 "attributes": {**(js.get("attributes") or {}), "duration": _hms(duration)}}
+        if js.get("plan_signature"):       # G95: signs the plan's resources and attributes, kept as they are
+            spec["plan_signature"] = js["plan_signature"]
         packs.append({"index": idx, "script": script, "text": text, "frames": names, "spec": spec})
     if "agent/work/" not in remote_dir:
         warnings.append(f"{remote_dir} is not under ~/agent/work/, where agent runs belong")
