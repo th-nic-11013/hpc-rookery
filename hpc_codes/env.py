@@ -55,15 +55,40 @@ ROOT = Path(__file__).resolve().parent.parent
 _CLAUSE = r"(?:==|>=|<=|~=|!=|<|>)\s*[A-Za-z0-9.*+!_-]+"
 SPEC_RE = re.compile(rf"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[A-Za-z0-9,._-]+\])?\s*({_CLAUSE}(?:\s*,\s*{_CLAUSE})*)?$")
 
-#: run by the checked interpreter: its path, version, pip, and each distribution's version (or null)
+IMPORT_TIMEOUT_S = 20
+
+#: run by the checked interpreter: its path, version, pip, each distribution's version (or null), and for each
+#: installed one a real `import` of its package(s) in a child of that interpreter (a shared library that does not
+#: load, e.g. libmetatensor_torch.so against the wrong torch, fails here and not in the version lookup)
 CHECK_PY = (
-    "import json,sys,importlib.util as u\n"
+    "import json,sys,subprocess,importlib.util as u\n"
     "import importlib.metadata as m\n"
     "o={'python':sys.executable,'version':'%d.%d.%d'%sys.version_info[:3],"
-    "'pip':u.find_spec('pip') is not None,'packages':{}}\n"
+    "'pip':u.find_spec('pip') is not None,'packages':{},'imports':{}}\n"
+    "def mods(d):\n"
+    "    r=set()\n"
+    "    for f in (m.distribution(d).files or []):\n"
+    "        q=f.parts\n"
+    "        if q[-1]=='__init__.py' and len(q)>1 and not q[0].endswith(('.dist-info','.data')): r.add('.'.join(q[:-1]))\n"
+    "    r={x for x in r if not any(x.startswith(y+'.') for y in r)}\n"
+    "    if not r:\n"
+    "        t=m.distribution(d).read_text('top_level.txt') or ''\n"
+    "        r={x.strip() for x in t.split() if x.strip() and not x.startswith('_')}\n"
+    "    return sorted(r)\n"
+    "def imp(d):\n"
+    "    ms=mods(d)\n"
+    "    if not ms: return {'ok':None,'error':'no importable module found in the distribution files'}\n"
+    "    for x in ms:\n"
+    f"        try: r=subprocess.run([sys.executable,'-c','import '+x],capture_output=True,text=True,timeout={IMPORT_TIMEOUT_S})\n"
+    "        except subprocess.TimeoutExpired: return {'ok':False,'module':x,'error':'import timed out'}\n"
+    "        if r.returncode: return {'ok':False,'module':x,'error':(r.stderr.strip().splitlines() or ['import failed'])[-1][:400]}\n"
+    "    return {'ok':True,'module':','.join(ms)}\n"
     "for d in json.loads(sys.argv[1]):\n"
     "    try: o['packages'][d]=m.version(d)\n"
     "    except m.PackageNotFoundError: o['packages'][d]=None\n"
+    "    if o['packages'][d] is not None:\n"
+    "        try: o['imports'][d]=imp(d)\n"
+    "        except Exception as e: o['imports'][d]={'ok':None,'error':'import test could not run: %s'%e}\n"
     "print('ENV_JSON='+json.dumps(o))\n"
 )
 
@@ -241,16 +266,30 @@ def check(facility: str, packages, target: str = "cluster", code: str | None = N
                  "env_script": build["env_script"], "python": got["python"]}
     else:
         raise ValueError("target is 'local' or 'cluster'")
-    rows, missing = [], []
+    rows, missing, broken = [], [], []
     for s in specs:
         v = got["packages"].get(s["dist"])
         sat = satisfies(v, s["clauses"])
-        rows.append({"spec": s["spec"], "dist": s["dist"], "version": v, "ok": sat is not False,
-                     **({"note": "version not compared (packaging not importable here)"} if sat is None else {})})
+        imp = (got.get("imports") or {}).get(s["dist"]) if v is not None else None
+        row = {"spec": s["spec"], "dist": s["dist"], "version": v, "ok": sat is not False,
+               **({"note": "version not compared (packaging not importable here)"} if sat is None else {})}
+        if sat is not False and v is not None:
+            if imp is None:
+                row["import_ok"] = None
+                row["import_error"] = "import not tested (the interpreter reported no import result)"
+            else:
+                row["import_ok"] = imp.get("ok")
+                if imp.get("ok") is not True:
+                    row["import_error"] = imp.get("error")
+                if imp.get("ok") is False:
+                    row["ok"] = False
+                    broken.append(s["spec"])
+        rows.append(row)
         if sat is False:
             missing.append(s)
     out.update({"where": where, "python_version": got.get("version"), "pip": got.get("pip"),
-                "packages": rows, "ok": not missing, "missing": [s["spec"] for s in missing], "plan": None})
+                "packages": rows, "ok": not missing and not broken, "missing": [s["spec"] for s in missing],
+                "broken": broken, "plan": None})
     if missing:
         out["plan"] = _plan(facility, target, where, got, missing, internet_ok, why)
     return out
