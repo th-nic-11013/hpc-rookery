@@ -197,6 +197,7 @@ def records_from_build(facility: str, build_id: str, code: str, version: str,
                                       dry_run=dry_run, target=target)
 
 
+@_tool
 def mlip_record_from_run(facility: str, parsed: dict | str, device: str, system: dict | None = None,
                          method: dict | None = None, like: str | None = None,
                          threads: int | None = None, gpus: int | None = None, ranks: int | None = None,
