@@ -24,10 +24,11 @@ import numpy as np
 #: O groups for rdf pairs (water vs framework O of a wet MOF), from the first
 #: selected frame and kept by index: O_water = exactly two H within WATER_OH
 #: and no C within CARB_CO; O_carboxylate = a C within CARB_CO; O_framework =
-#: every O that is not water. As yagura/framework.py's o_groups (the round-4
+#: every O that is not water; O_mu3 = a framework O
+#: with no C (mu3-O / mu3-OH). As yagura/framework.py's o_groups (the round-4
 #: hand count, swap_counts.py); a copy, since this file also ships alone.
 WATER_OH, CARB_CO = 1.2, 1.5
-O_GROUPS = ("O_water", "O_carboxylate", "O_framework")
+O_GROUPS = ("O_water", "O_carboxylate", "O_framework", "O_mu3")
 C_CM_PER_FS = 2.99792458e-5   # speed of light: wavenumber (cm^-1) = frequency (1/fs) / c
 MAX_BINS = 1000
 
@@ -108,7 +109,7 @@ def _select(el, elements):
 
 
 def o_groups(el, X0, cell) -> dict:
-    """{O_water, O_carboxylate, O_framework: atom indices} from one frame."""
+    """{O_water, O_carboxylate, O_framework, O_mu3: atom indices} from one frame."""
     ox, h, c = (np.where(el == e)[0] for e in ("O", "H", "C"))
     inv = np.linalg.inv(cell)
 
@@ -121,7 +122,8 @@ def o_groups(el, X0, cell) -> dict:
 
     carb = near(ox, c, CARB_CO).any(axis=1)
     water = (near(ox, h, WATER_OH).sum(axis=1) == 2) & ~carb
-    return {"O_water": ox[water], "O_carboxylate": ox[carb], "O_framework": ox[~water]}
+    return {"O_water": ox[water], "O_carboxylate": ox[carb], "O_framework": ox[~water],
+            "O_mu3": ox[~water & ~carb]}
 
 
 def _widths(cells):

@@ -22,6 +22,36 @@ import numpy as np
 PAIR_CUTOFF = 3.2   # report pairs closer than this (A)
 OVERLAP = 0.7       # closer than this: overlapping or duplicated atoms
 SHORT_XH = 1.0      # C-H / N-H closer than this: X-ray H positions
+SYMPREC = 0.01      # spglib tolerance (A) for the space group and lattice system
+# first space-group number of each crystal system (triclinic 1-2 ... cubic 195-230)
+_SYSTEMS = [(195, "cubic"), (168, "hexagonal"), (143, "trigonal"), (75, "tetragonal"),
+            (16, "orthorhombic"), (3, "monoclinic"), (1, "triclinic")]
+
+
+def _system(number: int) -> str:
+    return next(n for lo, n in _SYSTEMS if number >= lo)
+
+
+def symmetry(A, species, X, symprec: float = SYMPREC) -> dict:
+    """Symmetry of the structure by spglib, so the caller can pick the CP2K
+    SYMMETRY keyword from data: `lattice_system` is that of the cell alone
+    (what CP2K checks; a thermal MD frame keeps it), `crystal_system` and
+    `space_group` are those of the atoms in it (a frame with thermal noise is
+    P1). Without spglib (yagura's 'cif' extra) the answer says so."""
+    try:
+        import spglib
+    except ImportError:
+        return {"lattice_system": None, "note": "spglib is not installed; no symmetry reported"}
+    A = np.asarray(A)
+    lat = spglib.get_symmetry_dataset((A, [[0.0, 0.0, 0.0]], [1]), symprec=symprec)
+    labels = {e: i + 1 for i, e in enumerate(dict.fromkeys(species))}
+    ds = spglib.get_symmetry_dataset((A, np.asarray(X) @ np.linalg.inv(A),
+                                      [labels[e] for e in species]), symprec=symprec)
+    out = {"lattice_system": _system(lat.number) if lat else None, "symprec": symprec}
+    if ds is None:
+        return {**out, "note": f"spglib found no atom symmetry at symprec={symprec} A"}
+    return {**out, "space_group": f"{ds.international} ({ds.number})", "number": int(ds.number),
+            "crystal_system": _system(ds.number)}
 
 
 def check(text: str) -> dict:
@@ -63,6 +93,7 @@ def check(text: str) -> dict:
                      "angles": [round(float(x), 3) for x in ang],
                      "volume": round(float(vol), 2),
                      "widths": [round(float(w), 2) for w in widths]},
+            "symmetry": symmetry(A, el, X),
             "min_pair_distances": pairs, "flags": flags, "ok": not flags}
 
 
@@ -75,6 +106,9 @@ def report(r: dict) -> str:
            "angles   " + " ".join(f"{x:.3f}" for x in r["cell"]["angles"]),
            f"volume   {r['cell']['volume']:.2f} A^3; perpendicular widths "
            + " ".join(f"{w:.2f}" for w in r["cell"]["widths"]),
+           "symmetry " + (f"cell {r['symmetry']['lattice_system']}; atoms "
+                          f"{r['symmetry'].get('space_group', 'none')} {r['symmetry'].get('crystal_system', '')}"
+                          if r["symmetry"]["lattice_system"] else r["symmetry"]["note"]),
            f"shortest distance per pair (< {PAIR_CUTOFF} A):"]
     for p in r["min_pair_distances"]:
         a, b = p["pair"].split("-")
