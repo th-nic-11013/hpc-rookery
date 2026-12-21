@@ -290,9 +290,10 @@ def check_signature(facility: str, spec: JobSpec) -> None:
                          "only asks to show, check or read, do not submit.")
     signed = _signed(spec.plan_signature)
     if signed is None:
-        raise ValueError(REFUSED + "plan_signature is not valid (altered, from another key, or a reference "
-                         "whose stored plan is gone). Use the job_spec launch_plan returns, unchanged, or call "
-                         "launch_plan again.")
+        raise ValueError(REFUSED + "call launch_plan again, then submit with the job_spec it returns, unchanged "
+                         "(plan_signature included), adding only name, directory, executable and "
+                         "attributes.duration. Do not upload or stage anything again for this. The plan_signature "
+                         "sent is not valid (altered, from another key, or a reference whose stored plan is gone).")
     if signed.get("facility") != facility:
         raise ValueError(REFUSED + f"plan_signature was made for facility {signed.get('facility')!r}, "
                          f"not {facility!r}. Call launch_plan for {facility!r}.")

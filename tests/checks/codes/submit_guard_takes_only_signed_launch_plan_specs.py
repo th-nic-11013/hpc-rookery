@@ -103,7 +103,7 @@ def submit_guard_takes_only_signed_launch_plan_specs():
             refused(gpu, "spec.resources.gpus is 1")
             # a forged or edited signature is refused
             refused({**good, "plan_signature": sig[:-4] + "0000"}, "not valid")
-            refused({**good, "plan_signature": "made-up"}, "not valid")
+            refused({**good, "plan_signature": "made-up"}, "not valid", "call launch_plan again, then submit")
             # L7-SIG: the signature is a short reference; its signed form is stored (0600) and the
             # self-contained g95.v1 form is still taken; a reference with no (or a swapped) stored form is refused
             assert len(sig) < 40, sig

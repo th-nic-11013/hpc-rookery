@@ -727,10 +727,10 @@ def fs_download(facility: str, remote_path: str, local_path: str | None = None) 
         # A small worker asks to download a file it was told is already
         # local (bench L2-S4-06): say so, and name the next step.
         if not remote_path.startswith("~") and Path(remote_path).is_file():
-            raise RuntimeError(
-                f"remote file not found: {remote_path}. It is a file on this machine "
-                "already, so no download is needed: pass this path as it is to the "
-                "tool that reads it.") from e
+            raise RuntimeError(                    # OM-1: the next step first
+                f"Do not download {remote_path}: it is a file on this machine already, so no "
+                "download is needed. Pass this path as it is to the tool that reads it. "
+                f"(It is not on {facility}: remote file not found.)") from e
         raise
 
 

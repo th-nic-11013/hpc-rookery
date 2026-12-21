@@ -47,6 +47,7 @@ def transfers_make_their_own_folders_and_spot_local_files():
             else:
                 raise AssertionError("a missing remote file downloaded")
             assert "already" in msg and "no download is needed" in msg, msg
+            assert msg.startswith("Do not download"), msg          # OM-1: the next step first
             try:
                 hpc_server.fs_download("hokusai", str(Path(tmp) / "nowhere.out"), None)
             except RuntimeError as e:
