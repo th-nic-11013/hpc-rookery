@@ -802,7 +802,8 @@ def _train_estimate(result: dict, facility: str, code: str, system: dict, epochs
     (extra.concurrent_runs > 1) times a slower run and is not used; nor is one without train_atoms.
     The nearest atoms per epoch wins (the same label first, then the newest); another label, or atoms per
     epoch beyond +-30 % of the record's, makes the time rough (basis.match "similar"). With
-    <CODE>_MAX_WALL_S the duration is capped there and estimate.epochs_per_job says what fits."""
+    <CODE>_MAX_WALL_S (else the partition's max_wall_time in the facts) the duration is capped there
+    and estimate.epochs_per_job says what fits."""
     lay, spec = result["layout"], result["job_spec"]
     res, attrs = spec.get("resources") or {}, spec.get("attributes") or {}
     device = "gpu" if lay.get("gpus") else "cpu"
@@ -866,7 +867,9 @@ def _train_estimate(result: dict, facility: str, code: str, system: dict, epochs
                                f"{r['extra']['train_atoms']} atoms per epoch, scaled to {ta} "
                                f"(x{ratio:.3g}): {per:.4g} s/epoch")}
     result["estimate"] = estimate
-    max_wall = vals.get(f"{prefix}_MAX_WALL_S")
+    max_wall, limit_name = vals.get(f"{prefix}_MAX_WALL_S"), f"{prefix}_MAX_WALL_S"
+    if not max_wall:  # TG-AL31: else the partition's own limit (HOKUSAI mpc 24 h, gpu 72 h)
+        max_wall, limit_name = _partition_wall_s(facility, partition), f"partition {partition}"
     if total is not None and max_wall:
         want = math.ceil((total * 1.5 + 600) / DURATION_STEP_S) * DURATION_STEP_S
         if want > int(max_wall):
@@ -875,11 +878,23 @@ def _train_estimate(result: dict, facility: str, code: str, system: dict, epochs
             estimate["epochs_per_job"] = fit
             result["warnings"].insert(0, f"{epochs} epochs ({total / 3600:.1f} h, {total * 1.5 / 3600 + 1 / 6:.1f} h "
                                          f"with headroom) pass the {int(max_wall) / 3600:g} h job limit "
-                                         f"({prefix}_MAX_WALL_S): about {fit} epochs fit in one job; continue "
+                                         f"({limit_name}): about {fit} epochs fit in one job; continue "
                                          "from the checkpoint in a second leg (restart_latest), or train fewer "
                                          "epochs")
     if not epochs:
         result["warnings"].insert(0, "train: pass steps (the epochs, max_num_epochs) for the job's length")
+
+
+def _partition_wall_s(facility: str, partition: str | None) -> int | None:
+    """The partition's max_wall_time from the facility's facts, in seconds (None when not given)."""
+    try:
+        parts = config.load_facts(facility).get("partitions") or []
+    except (OSError, ValueError):
+        return None
+    for p in parts if isinstance(parts, list) else []:
+        if isinstance(p, dict) and p.get("name") == partition and p.get("max_wall_time"):
+            return submit_guard.seconds(p["max_wall_time"])
+    return None
 
 
 def _add_device_choice(result, facility, code, run_type, system, method, steps, optimize) -> None:

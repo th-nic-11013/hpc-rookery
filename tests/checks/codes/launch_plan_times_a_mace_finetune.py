@@ -125,6 +125,12 @@ def launch_plan_times_a_mace_finetune():
             ce = cap["estimate"]
             assert ce["suggested_duration"] == "10:00:00" and ce["epochs_per_job"] == 51, ce
             assert "pass the 10 h job limit" in cap["warnings"][0] and "51 epochs" in cap["warnings"][0], cap
+            # TG-AL31: with no MACE_MAX_WALL_S the partition's own limit caps it (mpc 24 h); round 6 planned
+            # 200 epochs in one 24 h mpc job and all four timed out
+            long = server.launch_plan("hokusai", "mace", "train", r5, device="cpu", steps=300)
+            le = long["estimate"]
+            assert le["suggested_duration"] == "24:00:00" and le["epochs_per_job"] < 300, le
+            assert "pass the 24 h job limit (partition mpc)" in long["warnings"][0], long["warnings"]
 
             # eval is unchanged by the train path
             assert server.launch_plan("hokusai", "mace", "eval", {"atoms": 456}, device="cpu",

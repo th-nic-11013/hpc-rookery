@@ -75,5 +75,14 @@
   "job_output": {
     "console_log": "slurm-<jobid>.out, written in the directory the job was launched from",
     "scheduling": "Jobs are ordered by fair-share priority; a waiting job's reason comes from the scheduler (get_job_status)."
+  },
+  "job_checks": {
+    "omp_layout": {
+      "partitions": ["mpc", "mpc_l"],
+      "max_threads": 56,
+      "unbound_max_threads": 14,
+      "refuse": false,
+      "source": "MPC nodes are 2 x 56-core sockets. cpu-scan 2026-11-25/26 (MACE training): 56 threads bound 128 s/epoch, 112 threads 817, unbound on a shared node 1645. Round 6 leg 1 (jobs 10929205-08, 2026-12-18): 1 process x 112 threads, unbound, 3,468-4,318 s/epoch against round 5's ~570 (56 bound); all four timed out at 24 h. submit_job warns, never refuses (TG-AL31)."
+    }
   }
 }

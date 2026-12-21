@@ -51,6 +51,7 @@ import time
 from pathlib import Path
 
 from hpc_agent_core import config
+from hpc_agent_core.compute import layout_check
 from hpc_agent_core.models import JobAttributes, JobSpec, ResourceSpec
 
 ENV = "HPC_SUBMIT_GUARD"
@@ -372,9 +373,11 @@ def dry_run(facility: str, spec: JobSpec, backend) -> dict:
     script render, in submit_job's order, and collects every refusal instead
     of stopping at the first; `refusals[0]` is the error a real submit would
     raise. With the guard off only the facility's validation can refuse; the
-    worst case and budget are still reported, for information."""
+    worst case and budget are still reported, for information. The facility's
+    thread-layout rules (layout_check) add "warnings", or a refusal when its
+    facts say refuse."""
     guarded = enabled()
-    refusals, script, wc, b = [], None, None, None
+    refusals, warns, script, wc, b = [], [], None, None, None
     try:
         check_dependency(spec, backend)
     except ValueError as e:
@@ -397,11 +400,15 @@ def dry_run(facility: str, spec: JobSpec, backend) -> dict:
                 check_budget(facility, spec)
         except ValueError as e:
             refusals.append(str(e))
+        try:
+            warns = layout_check.check(facility, spec)
+        except ValueError as e:
+            refusals.append(str(e))
         script = backend.render_script(spec)
     return {"dry_run": True, "submitted": False,
             "guard": "on" if guarded else "off",
             "verdict": "refuse" if refusals else "accept",
-            "refusals": refusals,
+            "refusals": refusals, "warnings": warns,
             "worst_case": wc, "budget_core_hours": b,
             "account": spec.attributes.account, "queue_name": spec.attributes.queue_name,
             "script": script}

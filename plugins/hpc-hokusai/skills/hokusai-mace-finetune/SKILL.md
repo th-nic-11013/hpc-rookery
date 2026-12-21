@@ -258,6 +258,26 @@ refuses descriptors computed on other files.
 
 ## HOKUSAI notes
 
+- **Every training submit starts from `launch_plan`'s `job_spec`**
+  (`launch_plan(facility="hokusai", code="mace", run_type="train", ...)`,
+  `device="cpu"` for `mpc`). Add name, directory, executable and duration;
+  never hand-write the launcher, threads or binding. Round 6 (2026-12-18)
+  hand-built 1 process x 112 unbound threads instead: 3,468-4,318 s/epoch
+  against 601 bound, and all four jobs timed out at 24 h near epoch 20 of
+  200. `submit_job` now warns on that layout on `mpc`; read its `warnings`.
+- **Timing check first (E0).** Before a run that needs more than one job
+  (or about a day), pass `system.train_atoms` (atoms of every head's
+  training frames, replay included) and `steps` (epochs) to `launch_plan`.
+  With no train record for that layout (`estimate` null), run a 2-epoch
+  copy first and record it with `mlip_record_from_run(train_atoms=...)`.
+  When the estimate passes the partition's limit (`mpc` 24 h, `gpu` 72 h),
+  `estimate.epochs_per_job` says what fits: plan the legs (restart from
+  the checkpoint) before submitting, not after a timeout.
+- **Recorded CPU training, `mpc`, 56 threads bound, UiO-66 + water,
+  multihead, float32, batch 2:** round 6 leg 2, one member per node,
+  600.7 s/epoch at 322,593 atoms per epoch (job 10937943). Round 5, two
+  members per node (one per socket), 552-587 s/epoch at 283,113 (jobs
+  10567305, 10567310). About 95 epochs fit in one 24 h `mpc` job.
 - **GPUs:** partition `gpu` (bwgpu1-3, 4 x H100 each, one node per job,
   72 h); `gpu_i` (bwgpu4, 24 h) for short tests. The queue is usually
   full: a 1-GPU, 5-minute job has waited 17 h. Plan for hours of waiting.

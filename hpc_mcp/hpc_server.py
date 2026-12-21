@@ -31,7 +31,7 @@ import hpc_mcp  # noqa: F401 -- import for its side effect: registers every faci
 from hpc_agent_core.mcp_server import MCPServer
 
 from hpc_agent_core import config, middleware, submit_batch, submit_guard
-from hpc_agent_core.compute import node_check
+from hpc_agent_core.compute import layout_check, node_check
 from hpc_agent_core.middleware import (
     download_file,
     quote_path,
@@ -339,9 +339,16 @@ def submit_job(facility: str, spec: SpecArg, dry_run: Annotated[bool, Field(desc
     dry_run=True runs every check a submit would (guard signature and
     unchanged resources/attributes, facility validation, budget) and the
     script render, and returns the verdict instead of submitting:
-    {"verdict": "accept"|"refuse", "refusals": [...], "guard": "on"|"off",
+    {"verdict": "accept"|"refuse", "refusals": [...], "warnings": [...],
+    "guard": "on"|"off",
     "worst_case", "budget_core_hours", "script", "submitted": false}.
     Nothing reaches the scheduler.
+
+    Guard on or off, a facility whose facts set job_checks.omp_layout gets
+    a thread-layout check (OMP_NUM_THREADS above one socket, or many
+    threads with no core binding): its messages come back as "warnings"
+    in the result and the dry-run verdict, and refuse only when the facts
+    say so.
 
     Args:
         facility: Facility slug, e.g. "rikyu". See get_facilities().
@@ -351,12 +358,16 @@ def submit_job(facility: str, spec: SpecArg, dry_run: Annotated[bool, Field(desc
     backend = get_backend(facility)
     if dry_run:
         return submit_guard.dry_run(facility, spec, backend)
-    _check_submit(facility, spec, backend)
-    return backend.submit(spec)
+    warnings = _check_submit(facility, spec, backend)
+    result = backend.submit(spec)
+    if warnings and isinstance(result, dict):
+        result["warnings"] = warnings
+    return result
 
 
-def _check_submit(facility: str, spec: JobSpec, backend) -> None:
-    """Every check between a spec and backend.submit, for submit_job and submit_packs alike."""
+def _check_submit(facility: str, spec: JobSpec, backend) -> list[str]:
+    """Every check between a spec and backend.submit, for submit_job and submit_packs alike.
+    Returns the non-blocking warnings (thread layout, TG-AL31)."""
     submit_guard.check_dependency(spec, backend)
     guarded = submit_guard.enabled()
     if guarded:
@@ -365,6 +376,7 @@ def _check_submit(facility: str, spec: JobSpec, backend) -> None:
     backend.validate_spec(spec)
     if guarded:
         submit_guard.check_budget(facility, spec)
+    return layout_check.check(facility, spec)
 
 
 @mcp.tool()
