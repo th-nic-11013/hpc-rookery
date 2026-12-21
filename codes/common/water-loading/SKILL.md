@@ -112,7 +112,8 @@ MD length, the thin-cell check, D3 in the labels.
    water; the frames where it breaks are the ones the committee should pick.
    Check every run with `framework_check` / `trajectory_monitor` (Zr–O
    openings, proton transfer to µ3-O, water O–H > 1.2 Å).
-6. **Pick frames** (hyogo `mlip_committee`, `mlip_select_frames`): committee
+6. **Pick frames** (`{{SLUG}}-mlip-committee`: `mlip_committee_job_render`, then
+   `mlip_select_frames`): committee
    σ_F per frame, strata = config_type (N and T), score range from the
    committee's floor, farthest-point sampling, ≥ 0.5 ps spacing, a held-out
    test block per 300 K run. Add one placement frame per N.

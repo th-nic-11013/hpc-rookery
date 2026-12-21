@@ -161,8 +161,8 @@ collapse onset) and the frames around them. Report events with their
 time and run, not just counts.
 
 For an active-learning round the extxyz files are the pool: score them
-with a committee (`{{SLUG}}-mace-eval`'s `predict.py` per member, then
-`mlip_committee`), pick with `mlip_select_frames`, and label the picks
+with a committee (`{{SLUG}}-mlip-committee`: one `mlip_committee_job_render`
+call writes the scoring job), pick with `mlip_select_frames`, and label the picks
 (`{{SLUG}}-campaign`). The user confirms the pick before labelling.
 
 {{CODE_NOTES}}
