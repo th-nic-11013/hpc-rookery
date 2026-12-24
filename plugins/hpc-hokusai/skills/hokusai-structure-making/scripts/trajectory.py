@@ -1,7 +1,8 @@
-"""Analyse an MD trajectory: RDF, MSD and diffusion, VDOS. Numpy only.
+"""Analyse an MD trajectory: RDF, MSD and diffusion, VDOS. Numpy only, except
+that rdf's pair search uses MDAnalysis or ASE when they are installed (--engine).
 
 Usage (light enough for the front end; run it in a job for long trajectories):
-    /usr/bin/python3.12 -I trajectory.py rdf  TRAJ.xyz --pairs O-H O-O [--r-max 6 --bins 120]
+    /usr/bin/python3.12 -I trajectory.py rdf  TRAJ.xyz --pairs O-H O-O [--r-max 6 --bins 120 --engine numpy]
     /usr/bin/python3.12 -I trajectory.py msd  TRAJ.xyz --elements O --dt-fs 0.5 [--fit-ps 1 5]
     /usr/bin/python3.12 -I trajectory.py vdos TRAJ.xyz --dt-fs 0.5 [--elements H]
 each with [--cell 12.4 12.4 12.4 | --cell ax ay az bx by bz cx cy cz] [--frames START:STOP:STEP].
@@ -14,6 +15,7 @@ dt_fs (the time between consecutive frames in the file: CP2K's TIMESTEP
 times MOTION/PRINT/TRAJECTORY/EACH/MD) in fs.
 """
 import argparse
+import importlib.util
 import json
 import re
 import sys
@@ -31,6 +33,16 @@ WATER_OH, CARB_CO = 1.2, 1.5
 O_GROUPS = ("O_water", "O_carboxylate", "O_framework", "O_mu3")
 C_CM_PER_FS = 2.99792458e-5   # speed of light: wavenumber (cm^-1) = frequency (1/fs) / c
 MAX_BINS = 1000
+#: rdf's pair search. The g(r) itself (groups, self pairs, per-frame normalisation,
+#: peaks) is always this file's; an engine only finds the pairs within r_max.
+#:   numpy        all pairs, minimum image: no dependency, slow for large systems
+#:   mdanalysis   MDAnalysis' grid search (capped_distance), minimum image, single
+#:                precision: ~10x faster on 10^4 atoms
+#:   ase          ASE's neighbour list over every periodic image: the only engine
+#:                for r_max beyond half the smallest cell width
+#:   auto         mdanalysis if installed, else numpy; ase when r_max needs images
+ENGINES = ("auto", "numpy", "mdanalysis", "ase")
+ENGINE_PACKAGE = {"mdanalysis": "MDAnalysis", "ase": "ase"}
 
 
 def _slice(frames: str) -> slice:
@@ -168,8 +180,84 @@ def _peaks(x, y, k, floor=0.0):
     return out
 
 
-def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, frames: str = ":") -> dict:
-    """g(r) per element pair, minimum image, averaged over the frames."""
+def _installed(package: str) -> bool:
+    return importlib.util.find_spec(package) is not None
+
+
+def _engine(engine: str, beyond_half: bool, half: float) -> str:
+    """The pair search to use: engine as asked, or auto's choice; refused when it
+    cannot run here or cannot count the periodic images r_max needs."""
+    if engine not in ENGINES:
+        raise ValueError(f"engine is one of {', '.join(ENGINES)}; got {engine!r}")
+    if engine == "auto":
+        if beyond_half:
+            engine = "ase"
+        else:
+            return "mdanalysis" if _installed("MDAnalysis") else "numpy"
+    if beyond_half and engine != "ase":
+        raise ValueError(f"r_max is beyond half the smallest perpendicular cell width, "
+                         f"{half:.3f} A, where the minimum image misses pairs; engine "
+                         f"{engine!r} uses the minimum image: pass engine='ase' (every "
+                         "periodic image) or a smaller r_max")
+    package = ENGINE_PACKAGE.get(engine)
+    if package and not _installed(package):
+        why = ("r_max beyond half the cell width needs it" if beyond_half and engine == "ase"
+               else f"engine {engine!r} needs it")
+        raise ValueError(f"{package} is not installed for this Python ({sys.executable}): {why}. "
+                         "Call yagura_env to see the extras, or use engine='numpy' with r_max at "
+                         f"most {half:.3f} A")
+    return engine
+
+
+def _pair_search(engine: str, r_max: float):
+    """A function (positions (N, 3), cell rows (3, 3), ia, ib, edges) -> histogram of
+    the distances from each atom of ia to each atom of ib within r_max, an atom never
+    paired with itself (the same index; its periodic images do count with ase)."""
+    if engine == "mdanalysis":
+        from MDAnalysis.lib.distances import capped_distance
+        from MDAnalysis.lib.mdamath import triclinic_box, triclinic_vectors
+
+        def search(X, cell, ia, ib, edges):
+            # MDAnalysis keeps a box as lengths and angles in its canonical orientation
+            # (a along x, b in the xy plane): carry the positions there through
+            # fractional coordinates, or a rotated cell gives wrong distances
+            dims = triclinic_box(*cell)
+            Xc = X @ np.linalg.inv(cell) @ triclinic_vectors(dims)
+            pairs, d = capped_distance(Xc[ia], Xc[ib], max_cutoff=r_max, box=dims,
+                                       return_distances=True)
+            d = d[ia[pairs[:, 0]] != ib[pairs[:, 1]]]
+            return np.histogram(d, edges)[0]
+        return search
+    if engine == "ase":
+        from ase.neighborlist import primitive_neighbor_list
+
+        def search(X, cell, ia, ib, edges):
+            both = np.union1d(ia, ib)
+            i, j, d = primitive_neighbor_list("ijd", [True] * 3, cell, X[both], r_max,
+                                              self_interaction=False)
+            in_a, in_b = np.isin(both, ia), np.isin(both, ib)
+            return np.histogram(d[in_a[i] & in_b[j]], edges)[0]
+        return search
+
+    def search(X, cell, ia, ib, edges):
+        inv = np.linalg.inv(cell)
+        Fa, Fb = X[ia] @ inv, X[ib] @ inv
+        h = np.zeros(len(edges) - 1)
+        chunk = max(1, 2_000_000 // len(ib))
+        for s in range(0, len(ia), chunk):
+            d = Fa[s:s + chunk, None, :] - Fb[None, :, :]
+            d -= np.round(d)
+            dist = np.linalg.norm(d @ cell, axis=2)
+            dist[ia[s:s + chunk, None] == ib[None, :]] = np.inf
+            h += np.histogram(dist, edges)[0]
+        return h
+    return search
+
+
+def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, frames: str = ":",
+        engine: str = "auto") -> dict:
+    """g(r) per element pair, averaged over the frames. Pairs within r_max come from
+    the engine (see ENGINES); everything else is the same whichever finds them."""
     t = read(path, cell, frames)
     el, X, cells = t["elements"], t["X"], t["cells"]
     if not 1 <= bins <= MAX_BINS:
@@ -177,15 +265,16 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
     half = float(_widths(cells).min()) / 2
     if r_max is None:
         r_max = float(np.floor(half * 100) / 100)
-    if not 0 < r_max <= half + 1e-9:
-        raise ValueError(f"r_max must be above 0 and at most half the smallest perpendicular cell "
-                         f"width, {half:.3f} A, or the minimum image misses pairs")
+    if not r_max > 0:
+        raise ValueError("r_max must be above 0")
+    beyond_half = r_max > half + 1e-9
+    engine = _engine(engine, beyond_half, half)
+    search = _pair_search(engine, r_max)
     warnings = []
     edges = np.linspace(0.0, r_max, bins + 1)
     r = 0.5 * (edges[1:] + edges[:-1])
     shell = 4 / 3 * np.pi * (edges[1:] ** 3 - edges[:-1] ** 3)
     vol = np.abs(np.linalg.det(cells))
-    inv = np.linalg.inv(cells)
     out = []
     groups = None
     for p in pairs:
@@ -206,16 +295,8 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
         if not npairs:
             raise ValueError(f"{p}: only one {a} atom, so no pairs")
         g, counts = np.zeros(bins), np.zeros(bins)
-        chunk = max(1, 2_000_000 // len(ib))
         for f in range(len(X)):
-            Fa, Fb = X[f, ia] @ inv[f], X[f, ib] @ inv[f]
-            h = np.zeros(bins)
-            for s in range(0, len(ia), chunk):
-                d = Fa[s:s + chunk, None, :] - Fb[None, :, :]
-                d -= np.round(d)
-                dist = np.linalg.norm(d @ cells[f], axis=2)
-                dist[ia[s:s + chunk, None] == ib[None, :]] = np.inf
-                h += np.histogram(dist, edges)[0]
+            h = search(X[f], cells[f], ia, ib, edges)
             counts += h
             g += h * vol[f] / npairs
         g /= len(X) * shell
@@ -237,6 +318,8 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
     return {"units": {"r": "A", "g": "dimensionless (1 = uncorrelated)",
                       "coordination": "mean number of B atoms within r of an A atom"},
             "r": [round(float(v), 4) for v in r], "pairs": out, "r_max": r_max, "bins": bins,
+            "engine": engine,
+            "images": "every periodic image" if engine == "ase" else "minimum image",
             "frames_used": t["frames_used"], "frames_in_file": t["frames_in_file"],
             "cell_source": t["cell_source"], "warnings": warnings,
             **({"o_groups": {g: int(len(v)) for g, v in groups.items()}} if groups else {})}
@@ -384,6 +467,7 @@ def main(argv):
             s.add_argument("--pairs", nargs="+", required=True)
             s.add_argument("--r-max", type=float)
             s.add_argument("--bins", type=int, default=120)
+            s.add_argument("--engine", choices=ENGINES, default="auto")
         else:
             s.add_argument("--dt-fs", type=float, required=True)
             s.add_argument("--elements", nargs="+", required=name == "msd")
@@ -394,7 +478,7 @@ def main(argv):
     a = ap.parse_args(argv)
     try:
         if a.what == "rdf":
-            r = rdf(a.path, a.pairs, a.r_max, a.bins, a.cell, a.frames)
+            r = rdf(a.path, a.pairs, a.r_max, a.bins, a.cell, a.frames, a.engine)
         elif a.what == "msd":
             r = msd(a.path, a.elements, a.dt_fs, a.cell, a.frames, a.fit_ps)
         else:
