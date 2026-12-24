@@ -1,12 +1,14 @@
-"""Analyse an MD trajectory: RDF, MSD and diffusion, VDOS. Numpy only, except
-that rdf's pair search uses MDAnalysis or ASE when they are installed (--engine).
+"""Analyse an MD trajectory: RDF, MSD and diffusion, VDOS, Voronoi cells. Numpy only,
+except that rdf's pair search uses MDAnalysis or ASE when they are installed and
+voronoi needs freud or scipy (--engine).
 
 Usage (light enough for the front end; run it in a job for long trajectories):
     /usr/bin/python3.12 -I trajectory.py rdf  TRAJ.xyz --pairs O-H O-O [--r-max 6 --bins 120 --engine numpy]
     /usr/bin/python3.12 -I trajectory.py msd  TRAJ.xyz --elements O --dt-fs 0.5 [--fit-ps 1 5]
     /usr/bin/python3.12 -I trajectory.py vdos TRAJ.xyz --dt-fs 0.5 [--elements H]
+    /usr/bin/python3.12 -I trajectory.py voronoi TRAJ.xyz [--centres Zr --neighbours O_mu3 O_water --min-face 0.01 --engine scipy]
 each with [--cell 12.4 12.4 12.4 | --cell ax ay az bx by bz cx cy cz] [--frames START:STOP:STEP].
-Prints one JSON object, the same as yagura's trajectory_rdf / _msd / _vdos tools.
+Prints one JSON object, the same as yagura's trajectory_rdf / _msd / _vdos / _voronoi tools.
 
 Input is multi-frame xyz: extended xyz with a Lattice="..." line per frame,
 or CP2K's PROJECT-pos-1.xyz, which has no cell, so pass --cell. Every frame
@@ -43,6 +45,8 @@ MAX_BINS = 1000
 #:   auto         mdanalysis if installed, else numpy; ase when r_max needs images
 ENGINES = ("auto", "numpy", "mdanalysis", "ase")
 ENGINE_PACKAGE = {"mdanalysis": "MDAnalysis", "ase": "ase"}
+#: voronoi's tessellation: freud (voro++, periodic) or scipy (qhull over the periodic images)
+VORONOI_ENGINES = ("auto", "freud", "scipy")
 
 
 def _slice(frames: str) -> slice:
@@ -325,6 +329,211 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
             **({"o_groups": {g: int(len(v)) for g, v in groups.items()}} if groups else {})}
 
 
+def _voronoi_engine(engine: str) -> str:
+    """The tessellation to use: engine as asked, or auto's choice; refused when its
+    package is not installed here."""
+    if engine not in VORONOI_ENGINES:
+        raise ValueError(f"engine is one of {', '.join(VORONOI_ENGINES)}; got {engine!r}")
+    if engine == "auto":
+        engine = "freud" if _installed("freud") else "scipy"
+    if not _installed(engine):
+        dist = "freud-analysis" if engine == "freud" else "scipy"
+        raise ValueError(f"{dist} is not installed for this Python ({sys.executable}): engine "
+                         f"{engine!r} needs it. Call yagura_env to see the extras"
+                         + (", or use engine='scipy'" if engine == "freud" and _installed("scipy")
+                            else ""))
+    return engine
+
+
+def _polygon_areas(V, normals):
+    """Areas of convex polygons: V (m, k, 3) vertices in any order, normals (m, 3)."""
+    c = V.mean(axis=1, keepdims=True)
+    u = V[:, 0] - c[:, 0]
+    u /= np.linalg.norm(u, axis=1, keepdims=True)
+    w = np.cross(normals / np.linalg.norm(normals, axis=1, keepdims=True), u)
+    R = V - c
+    order = np.argsort(np.arctan2(np.einsum("mkx,mx->mk", R, w),
+                                  np.einsum("mkx,mx->mk", R, u)), axis=1)
+    R = np.take_along_axis(R, order[..., None], axis=1)
+    return 0.5 * np.linalg.norm(np.cross(R, np.roll(R, -1, axis=1)).sum(axis=1), axis=1)
+
+
+def _tessellation(engine: str):
+    """A function (positions (N, 3), cell rows (3, 3)) -> (volumes (N,), i, j, area, d):
+    every face of every atom's Voronoi cell, once from each side (i's face towards j,
+    d the i-j distance through the image that shares it). In a small cell an atom
+    can share a face with its own image (i == j) or two faces with one atom."""
+    if engine == "freud":
+        import freud
+
+        def tess(X, cell):
+            # freud keeps a box in its canonical orientation (a along x, b in the xy
+            # plane): carry the positions there through fractional coordinates, or a
+            # rotated or skewed cell gives a wrong tessellation whose volumes still sum
+            # to the cell's
+            box = freud.box.Box.from_matrix(cell.T)
+            Xc = box.wrap(X @ np.linalg.inv(cell) @ box.to_matrix().T)
+            v = freud.locality.Voronoi()
+            v.compute((box, Xc))
+            nl = v.nlist
+            return (np.asarray(v.volumes, float), np.asarray(nl.query_point_indices, int),
+                    np.asarray(nl.point_indices, int), np.asarray(nl.weights, float),
+                    np.asarray(nl.distances, float))
+        return tess
+
+    from scipy.spatial import Voronoi
+
+    def tess(X, cell):
+        n, V = len(X), abs(np.linalg.det(cell))
+        F = X @ np.linalg.inv(cell)
+        F -= np.floor(F)
+        widths = _widths(cell[None])[0]
+        spacing = (V / n) ** (1 / 3)
+        shifts = np.array(sorted(((i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1)
+                                  for k in (-1, 0, 1)), key=lambda s: s != (0, 0, 0)), float)
+        # the cell plus the images within a skin of it (all 27 images on the last try);
+        # a skin is enough when every atom's cell is closed and they fill the cell
+        for skin in (3.0, 6.0, None):
+            m = np.ones(3) if skin is None else np.minimum(skin * spacing / widths, 1.0)
+            owner, P = [], []
+            for s in shifts:
+                Fs = F + s
+                keep = np.all((Fs >= -m) & (Fs < 1 + m), axis=1)
+                owner.append(np.where(keep)[0])
+                P.append(Fs[keep])
+            owner, P = np.concatenate(owner), np.concatenate(P) @ cell
+            vor = Voronoi(P)
+            if any(-1 in vor.regions[r] or not vor.regions[r] for r in vor.point_region[:n]):
+                continue
+            rp = vor.ridge_points
+            sel = np.where((rp < n).any(axis=1))[0]
+            area = np.empty(len(sel))
+            counts = np.array([len(vor.ridge_vertices[k]) for k in sel])
+            for k in np.unique(counts):
+                at = np.where(counts == k)[0]
+                Vk = vor.vertices[np.array([vor.ridge_vertices[sel[a]] for a in at])]
+                area[at] = _polygon_areas(Vk, P[rp[sel[at], 1]] - P[rp[sel[at], 0]])
+            a, b = rp[sel, 0], rp[sel, 1]
+            d = np.linalg.norm(P[b] - P[a], axis=1)
+            fa, fb = a < n, b < n
+            i = np.concatenate([a[fa], b[fb]])
+            j = owner[np.concatenate([b[fa], a[fb]])]
+            area, d = np.concatenate([area[fa], area[fb]]), np.concatenate([d[fa], d[fb]])
+            vol = np.bincount(i, area * d / 6, minlength=n)   # pyramids on each face
+            if abs(vol.sum() / V - 1) < 1e-6:
+                return vol, i, j, area, d
+        raise ValueError(f"the scipy tessellation of {n} atoms did not fill the cell (sum of "
+                         "the atoms' cell volumes is not the cell volume): use engine='freud'")
+    return tess
+
+
+def voronoi(path, centres=None, neighbours=None, cell=None, frames: str = ":",
+            min_face: float = 0.01, engine: str = "auto", per_atom: bool = False) -> dict:
+    """Voronoi cell volume and Voronoi coordination per atom group, averaged over the
+    frames. Two atoms are neighbours when their cells share a face of at least
+    min_face of the centre's cell surface; no distance cutoff."""
+    t = read(path, cell, frames)
+    el, X, cells = t["elements"], t["X"], t["cells"]
+    if not 0 <= min_face < 0.5:
+        raise ValueError("min_face is a fraction of the centre's cell surface, 0 <= min_face < 0.5")
+    engine = _voronoi_engine(engine)
+    tess = _tessellation(engine)
+    n = len(el)
+    centres = list(centres) if centres else sorted(set(el))
+    neighbours = list(neighbours) if neighbours else sorted(set(el))
+    groups, warnings = None, []
+    if any(k in O_GROUPS for k in centres + neighbours):
+        groups = o_groups(el, X[0], cells[0])
+        for g in O_GROUPS:
+            if not len(groups[g]):
+                warnings.append(f"no {g} atoms in the first frame")
+
+    def mask(key):
+        if key in O_GROUPS:
+            m = np.zeros(n, bool)
+            m[groups[key]] = True
+            return m
+        if key not in set(el):
+            raise ValueError(f"no {key} atoms in the trajectory; it has {sorted(set(el))} (or an "
+                             f"O group: {', '.join(O_GROUPS)})")
+        return el == key
+
+    mc = {k: mask(k) for k in centres}
+    mn = {k: mask(k) for k in neighbours}
+    for k, m in mc.items():
+        if not m.any():
+            raise ValueError(f"no {k} atoms (O groups come from the first selected frame)")
+    F = len(X)
+    vols = np.zeros((F, n))
+    cn = {b: np.zeros((F, n), int) for b in neighbours}
+    dist = {(c, b): [] for c in centres for b in neighbours}
+    changed = np.zeros(n)
+    vcheck, own_image, prev = 0.0, False, None
+    for f in range(F):
+        vol, i, j, a, d = tess(X[f], cells[f])
+        V = abs(np.linalg.det(cells[f]))
+        vcheck = max(vcheck, abs(vol.sum() / V - 1))
+        vols[f] = vol
+        keep = a >= min_face * np.bincount(i, a, minlength=n)[i]
+        i, j, d = i[keep], j[keep], d[keep]
+        own_image |= bool((i == j).any())
+        for b, m in mn.items():
+            hit = m[j]
+            cn[b][f] = np.bincount(i[hit], minlength=n)
+            for c, mcc in mc.items():
+                sel = hit & mcc[i]
+                if sel.any():
+                    dist[(c, b)].append(d[sel])
+        codes = np.unique(i * n + j)
+        if prev is not None:
+            moved = np.unique(np.setxor1d(prev, codes) // n)
+            changed[moved] += 1
+        prev = codes
+    if vcheck > 1e-4:
+        warnings.append(f"the atoms' cell volumes miss the cell volume by up to {vcheck:.2e} "
+                        "of it")
+    if own_image:
+        warnings.append("an atom's cell touches its own periodic image: the cell is very small, "
+                        "and coordination counts faces, so an atom can count twice")
+
+    def stats(v):
+        return {"mean": round(float(v.mean()), 4), "std": round(float(v.std()), 4),
+                "min": round(float(v.min()), 4), "max": round(float(v.max()), 4)}
+
+    out = []
+    for c, m in mc.items():
+        coord = []
+        for b in neighbours:
+            v = cn[b][:, m].ravel()
+            if not v.any():
+                continue
+            vals, cnt = np.unique(v, return_counts=True)
+            dd = np.concatenate(dist[(c, b)])
+            coord.append({"neighbour": b, "mean": round(float(v.mean()), 3),
+                          "std": round(float(v.std()), 3),
+                          "histogram": {str(int(x)): round(float(y) / len(v), 4)
+                                        for x, y in zip(vals, cnt)},
+                          "distance": {"mean": round(float(dd.mean()), 3),
+                                       "max": round(float(dd.max()), 3)}})
+        out.append({"centre": c, "n": int(m.sum()), "volume": stats(vols[:, m]),
+                    "coordination": coord,
+                    "changed": None if F < 2 else round(float(changed[m].mean() / (F - 1)), 4)})
+    r = {"units": {"volume": "A^3 per atom", "distance": "A",
+                   "coordination": "faces of the centre's Voronoi cell shared with a neighbour"},
+         "centres": out, "min_face": min_face, "engine": engine,
+         "volume_check": float(f"{vcheck:.2e}"), "frames_used": t["frames_used"],
+         "frames_in_file": t["frames_in_file"], "cell_source": t["cell_source"],
+         "warnings": warnings,
+         **({"o_groups": {g: int(len(v)) for g, v in groups.items()}} if groups else {})}
+    if per_atom:
+        idx = np.where(np.any([m for m in mc.values()], axis=0))[0]
+        r["atoms"] = {"index": idx.tolist(), "element": el[idx].tolist(),
+                      "volume": [round(float(v), 4) for v in vols[:, idx].mean(axis=0)],
+                      "coordination": {b: [round(float(v), 3) for v in cn[b][:, idx].mean(axis=0)]
+                                       for b in neighbours}}
+    return r
+
+
 def _msd_fft(U):
     """MSD over every time origin, averaged over atoms, for lags 0..F-1
     (U is (F, n, 3), unwrapped); O(F log F) per atom."""
@@ -458,7 +667,7 @@ def vdos(path, dt_fs: float, elements=None, cell=None, frames: str = ":",
 def main(argv):
     ap = argparse.ArgumentParser(prog="trajectory.py", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="what", required=True)
-    for name in ("rdf", "msd", "vdos"):
+    for name in ("rdf", "msd", "vdos", "voronoi"):
         s = sub.add_parser(name)
         s.add_argument("path")
         s.add_argument("--cell", type=float, nargs="+")
@@ -468,6 +677,11 @@ def main(argv):
             s.add_argument("--r-max", type=float)
             s.add_argument("--bins", type=int, default=120)
             s.add_argument("--engine", choices=ENGINES, default="auto")
+        elif name == "voronoi":
+            s.add_argument("--centres", nargs="+")
+            s.add_argument("--neighbours", nargs="+")
+            s.add_argument("--min-face", type=float, default=0.01)
+            s.add_argument("--engine", choices=VORONOI_ENGINES, default="auto")
         else:
             s.add_argument("--dt-fs", type=float, required=True)
             s.add_argument("--elements", nargs="+", required=name == "msd")
@@ -479,6 +693,8 @@ def main(argv):
     try:
         if a.what == "rdf":
             r = rdf(a.path, a.pairs, a.r_max, a.bins, a.cell, a.frames, a.engine)
+        elif a.what == "voronoi":
+            r = voronoi(a.path, a.centres, a.neighbours, a.cell, a.frames, a.min_face, a.engine)
         elif a.what == "msd":
             r = msd(a.path, a.elements, a.dt_fs, a.cell, a.frames, a.fit_ps)
         else:

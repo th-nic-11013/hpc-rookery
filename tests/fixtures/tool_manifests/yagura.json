@@ -25,5 +25,6 @@
  "trajectory_order": ["cell", "dt_fs", "frames", "metal", "path", "points", "windows"],
  "trajectory_rdf": ["bins", "cell", "engine", "frames", "out_path", "overwrite", "pairs", "path", "r_max", "summary_only"],
  "trajectory_vdos": ["cell", "dt_fs", "elements", "frames", "max_wavenumber", "n_peaks", "path", "points"],
+ "trajectory_voronoi": ["cell", "centres", "engine", "frames", "min_face", "neighbours", "out_path", "overwrite", "path"],
  "yagura_env": ["tools"]
 }
