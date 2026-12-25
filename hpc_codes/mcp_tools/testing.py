@@ -28,12 +28,16 @@ def cp2k_smoke_build(facility: str, build_id: str | None = None) -> dict:
 @_tool
 def lammps_smoke_build(facility: str, build_id: str | None = None) -> dict:
     """Run a 256-atom Lennard-Jones melt (100 steps, one process) with the
-    recorded LAMMPS build, in a scratch folder under $TMPDIR that it removes.
-    Does not load an ML potential. Never runs the melt reference benchmark;
-    never submits; never installs anything.
+    recorded LAMMPS build, in a scratch folder under $TMPDIR that it removes,
+    after `lmp -h`: a pass also needs the facility's pair style
+    (LAMMPS_PAIR_STYLE) in the binary: metatomic, or mliap with the KOKKOS,
+    ML-IAP and PYTHON packages. When the binary's KOKKOS has only the CUDA
+    backend the melt is skipped (no GPU on the login node): the level is then
+    "version" and a warning says so. Does not load an ML potential. Never
+    runs the melt reference benchmark; never submits; never installs anything.
 
-    Returns {"level": "smoke", "passed": bool, "detail", "binary",
-    "warnings"}.
+    Returns {"level": "smoke" | "version", "passed": bool, "detail",
+    "binary", "pair_style", "pair_style_ok", "warnings"}.
 
     Args:
         facility: Facility slug. See get_facilities().

@@ -74,32 +74,64 @@ def _binary_path(build: dict, conventional: str) -> str:
     return _home_path(exe)
 
 
+#: how MACE runs in LAMMPS (the lammps pack's LAMMPS_PAIR_STYLE) -> the pair style and the
+#: packages a build needs for it. mliap: `pair_style mliap unified` runs the model in LAMMPS's
+#: embedded Python, on the GPU only under KOKKOS.
+PAIR_STYLES = {"metatomic": ("metatomic", ()), "mliap": ("mliap", ("KOKKOS", "ML-IAP", "PYTHON"))}
+
+
+def lammps_pair_style(facility: str) -> str:
+    """The facility's LAMMPS_PAIR_STYLE; "metatomic" when the pack does not say (the first packs)."""
+    try:
+        style = packs.pack_values(facility, "lammps").get("LAMMPS_PAIR_STYLE")
+    except (ValueError, AttributeError):
+        style = None
+    return style if isinstance(style, str) and style in PAIR_STYLES else "metatomic"
+
+
+def pair_style_check(h: dict, pair_style: str) -> tuple[bool, list[str]]:
+    """Whether parsed `lmp -h` output (parse_lammps_help) has what `pair_style` needs.
+    metatomic: a help text without a pair-style list passes (the first check's rule);
+    mliap: the list must name mliap and the packages must include KOKKOS, ML-IAP, PYTHON."""
+    style, pkgs = PAIR_STYLES[pair_style]
+    styles = h["pair_styles"]
+    have = (styles is None and not pkgs) or (styles is not None and style in styles)
+    lacking = [p for p in pkgs if p not in h["packages"]]
+    warnings = []
+    if not have:
+        warnings.append(f"pair_style {style} is not in this binary: no MACE MLMD with it "
+                        f"(this facility runs MACE with pair_style {style})")
+    if lacking:
+        warnings.append(f"pair_style {style} needs the packages {', '.join(pkgs)}; this binary lacks "
+                        f"{', '.join(lacking)}")
+    return have and not lacking, warnings
+
+
 def lammps_check_build(facility: str, build_id: str | None = None) -> dict:
     config.require_facility_configuration(facility)
     build = packs.resolve_build(facility, "lammps", build_id)
     env = _home_path(build["env_script"])
     binary = _binary_path(build, "lmp_mpi")
     lines = _run(facility, _probe_body(env, binary, '"$b" -h 2>/dev/null | head -400'))
-    return lammps_verdict(build, lines)
+    return lammps_verdict(build, lines, lammps_pair_style(facility))
 
 
-def lammps_verdict(build: dict, lines: list[str]) -> dict:
+def lammps_verdict(build: dict, lines: list[str], pair_style: str = "metatomic") -> dict:
     h = parse_lammps_help(lines)
     want = list((build.get("variant") or {}).get("libs") or [])
     missing_pkgs = [p for p in want if p not in h["packages"]]
     missing = [l.split("=", 1)[1].split()[0] for l in lines if l.startswith("MISSING=")]
     binary = _get(lines, "BIN") or None
     metatomic = h["pair_styles"] is None or "metatomic" in h["pair_styles"]
-    warnings = []
+    style_ok, warnings = pair_style_check(h, pair_style)
     if build.get("version") and h["version"] and h["version"] != build["version"]:
-        warnings.append(f"lmp_mpi says {h['version']}, the record says {build['version']}")
-    if not metatomic:
-        warnings.append("pair_style metatomic is not in this binary: no MACE MLMD with it")
+        warnings.insert(0, f"lmp -h says {h['version']}, the record says {build['version']}")
     ok = (bool(binary) and _get(lines, "ENV") == "ok" and not missing and not missing_pkgs
-          and h["version"] == build.get("version") and metatomic)
+          and h["version"] == build.get("version") and style_ok)
     return {"ok": ok, "build_id": build["build_id"], "env_script_ok": _get(lines, "ENV") == "ok",
             "binary": binary, "version": h["version"], "packages": h["packages"],
             "recorded_packages": want, "missing_packages": missing_pkgs, "missing_libs": missing,
+            "pair_style": pair_style, "pair_style_ok": style_ok,
             "pair_metatomic": metatomic, "warnings": warnings}
 
 
@@ -146,10 +178,15 @@ _LJ_INPUT = ("units lj", "atom_style atomic", "lattice fcc 0.8442", "region box 
 SMOKES = {
     "cp2k": ("cp2k.psmp", "version", "version", "the binary starts and reports its version",
              '"$b" --version 2>&1 | grep -q "CP2K version" && echo SMOKE=pass'),
+    # `lmp -h` first (its pair styles and packages, up to HELP_END), then the LJ melt, unless the
+    # binary's KOKKOS has no host backend (CUDA only): then LJ=skipped, and the level is "version"
     "lammps": ("lmp_mpi", "smoke", "lj-melt", "256-atom Lennard-Jones melt, 100 steps, one process",
-               'd=$(mktemp -d) && cd "$d" && { printf "%s\\n" ' + " ".join(shlex.quote(x) for x in _LJ_INPUT)
+               'h=$("$b" -h 2>/dev/null | head -400); printf "%s\\n" "$h"; echo HELP_END; '
+               'k=$(printf "%s\\n" "$h" | grep "^KOKKOS package API:"); '
+               'if [ -n "$k" ] && ! printf "%s\\n" "$k" | grep -qE "Serial|OpenMP|Threads"; then echo LJ=skipped; '
+               'else d=$(mktemp -d) && cd "$d" && { printf "%s\\n" ' + " ".join(shlex.quote(x) for x in _LJ_INPUT)
                + ' > in.smoke; timeout 60 "$b" -in in.smoke -log log.lammps -screen none && '
-                 'grep -q "^Loop time" log.lammps && echo SMOKE=pass; cd /; rm -rf "$d"; }'),
+                 'grep -q "^Loop time" log.lammps && echo SMOKE=pass; cd /; rm -rf "$d"; }; fi'),
     "mace": (None, "import", "import", "torch and mace import in the build's environment",
              '"$b" -c "import torch, mace" && echo SMOKE=pass'),
     "raspa": ("raspa3", "none", "binary", "the binary is there and executable (nothing is run)",
@@ -176,5 +213,22 @@ def smoke(facility: str, code: str, build_id: str | None = None) -> dict:
     found = _get(lines, "BIN") or None
     warnings = [] if passed else ([f"no executable binary for {build['build_id']}"] if not found else
                                   [f"{label} failed: " + " | ".join(lines[-3:])])
+    extra = {}
+    if code == "lammps" and found:
+        # the verdict also needs the facility's pair style (LAMMPS_PAIR_STYLE) in `lmp -h`
+        style = lammps_pair_style(facility)
+        help_lines = lines[:lines.index("HELP_END")] if "HELP_END" in lines else []
+        style_ok, style_warn = pair_style_check(parse_lammps_help(help_lines), style)
+        extra = {"pair_style": style, "pair_style_ok": style_ok}
+        if "LJ=skipped" in lines:
+            # a KOKKOS build with only the CUDA backend: no host run is possible without a GPU
+            passed, level, label = style_ok, "version", "help"
+            what = (f"`lmp -h` lists pair_style {PAIR_STYLES[style][0]} and its packages; the LJ melt "
+                    "was not run (KOKKOS has no host backend here, and the login node has no GPU)")
+            warnings = ["the LJ melt was skipped: this binary's KOKKOS has only the CUDA backend; run a "
+                        "short GPU job to test it further"] + style_warn
+        else:
+            passed = passed and style_ok
+            warnings = warnings + style_warn
     return {"level": level, "passed": passed, "ok": passed, "detail": what, "case": label,
-            "build_id": build["build_id"], "code": code, "binary": found, "warnings": warnings}
+            "build_id": build["build_id"], "code": code, "binary": found, **extra, "warnings": warnings}

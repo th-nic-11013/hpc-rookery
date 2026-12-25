@@ -1,9 +1,60 @@
 ---
 name: {{SLUG}}-lammps-build
-description: Find, build, and test a LAMMPS that runs MACE and other metatomic models (pair_style metatomic, CPU or GPU through `device cuda`) on {{DISPLAY_NAME}}, and record the build. Use whenever the user wants LAMMPS with MACE / metatomic / an MLIP installed, rebuilt, upgraded or checked on {{DISPLAY_NAME}}, asks which LAMMPS builds exist there or which one the MLMD skill uses, or a LAMMPS job fails with "Unrecognized pair style 'metatomic'", a missing libtorch / libmetatomic_torch / libmetatensor_torch, an undefined torch symbol, or lmp_mpi not found.
+description: Find, build, and test a LAMMPS that runs MACE on {{DISPLAY_NAME}} with the pair style the facility uses - pair_style metatomic (CPU, or GPU through `device cuda`) or pair_style mliap unified (KOKKOS CUDA + ML-IAP + embedded PYTHON, installed into the MACE environment) - and record the build. Use whenever the user wants LAMMPS with MACE / metatomic / ML-IAP / an MLIP installed, rebuilt, upgraded or checked on {{DISPLAY_NAME}}, asks which LAMMPS builds exist there or which one the MLMD skill uses, or a LAMMPS job fails with "Unrecognized pair style 'metatomic'" or 'mliap', a missing libtorch / libmetatomic_torch / libmetatensor_torch / libcuda, an undefined torch symbol, or lmp_mpi not found.
 ---
 
-# LAMMPS with pair_style metatomic on {{DISPLAY_NAME}}: find a build, or build one
+# LAMMPS for MACE on {{DISPLAY_NAME}}: find a build, or build one
+
+## 0. Which pair style, which versions
+
+`launch_plan(facility="{{SLUG}}", code="lammps", ...)` returns `pair_style`, the
+facility's `LAMMPS_PAIR_STYLE` (`{{LAMMPS_PAIR_STYLE}}` here). The build must
+have it; `lammps_check_build` checks exactly that (`pair_style_ok`).
+
+| pair_style | LAMMPS | packages | torch side | MD line |
+|---|---|---|---|---|
+| `metatomic` | the metatensor/lammps fork, branch `metatomic` (`references/versions.md`: 4 Jul 2026 and 30 Sep 2026 verified) | ML-METATOMIC (+ KSPACE, OPENMP, MOLECULE, RIGID, MC, EXTRA-*; EXTRA-PAIR for D3) | libtorch of the MACE environment's torch (same major.minor) | `pair_style metatomic <model>.pt ... device cuda\|cpu` |
+| `mliap` | stock LAMMPS, stable 22 Jul 2025 (update 1) verified | KOKKOS (CUDA, the GPU's `Kokkos_ARCH_*`, plus Serial), ML-IAP with `MLIAP_ENABLE_PYTHON=ON`, PYTHON (+ KSPACE, MOLECULE, MANYBODY, RIGID, EXTRA-FIX, EXTRA-COMPUTE) | the MACE environment itself: LAMMPS is installed into it (`CMAKE_INSTALL_PREFIX` = the env, `Python_EXECUTABLE` = its python), so the embedded Python imports its torch, mace and cupy (`{{SLUG}}-mace-install` §3a) | `pair_style mliap unified <model>-mliap_lammps.pt 0`, run with `-k on g 1 -sf kk -pk kokkos newton on neigh half` (`LAMMPS_RUN_ARGS`) |
+
+The `metatomic` route is the rest of this file and `references/procedure.md`.
+The `mliap` route, generic steps (the facility's notes at the end of this file
+hold the site specifics: module names, the CUDA toolkit, the stub path):
+
+1. Install the MACE environment first (`{{SLUG}}-mace-install`, pair style
+   `mliap`) and verify its imports.
+2. CMake from the LAMMPS source's `cmake/`: `BUILD_SHARED_LIBS=ON`,
+   `CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON`, the C++ compiler
+   `lib/kokkos/bin/nvcc_wrapper` (with `NVCC_WRAPPER_DEFAULT_COMPILER` a host
+   g++ that the CUDA toolkit accepts), `PKG_KOKKOS=ON Kokkos_ENABLE_CUDA=ON
+   Kokkos_ARCH_<GPU>=ON Kokkos_ENABLE_SERIAL=ON`, `FFT=KISS FFT_KOKKOS=KISS`,
+   `PKG_ML-IAP=ON MLIAP_ENABLE_PYTHON=ON PKG_PYTHON=ON`. With MPI
+   (`BUILD_MPI=ON LAMMPS_MACHINE=mpi`, binary `lmp_mpi`) for runs over more
+   than one GPU; without it, `lmp`, one GPU per process.
+3. A node without an NVIDIA driver (a login node) has no `libcuda.so.1`: link
+   against the toolkit's stub with `-Wl,-rpath-link,<dir>` only, never into
+   RPATH (compute nodes use the real driver). To run `lmp -h` there, put the
+   stub directory on `LD_LIBRARY_PATH` in that shell only.
+4. A pip torch wheel built with the old C++ ABI (`torch._C._GLIBCXX_USE_CXX11_ABI`
+   False) can bind to the `std::` symbols liblammps exports and abort in
+   `torch.jit.load` (`munmap_chunk: invalid pointer`): link liblammps with a
+   linker version script that makes `std::*` and `__gnu_cxx::*` local.
+5. Multi-rank KOKKOS ML-IAP over a non-CUDA-aware MPI (`gpu/aware off`) takes
+   the host pair-comm path, which stock 22 Jul 2025 gets wrong for ML-IAP
+   (segfault in MACE's `forward_exchange`): it needs the facility's patches
+   to `pair_mliap_kokkos` and `comm_kokkos` (notes below). One rank per job
+   does not.
+6. `make install` (and `make install-python` for the serial build), then
+   verify: `lmp -h` lists `KOKKOS package API: CUDA ...`, the packages KOKKOS,
+   ML-IAP, PYTHON and pair style `mliap`; `python -c "import lammps, lammps.mliap"`.
+   `lammps_check_build` and `lammps_smoke_build` do the login-node part.
+7. Run time: the job's environment puts torch's own CUDA runtime before any
+   system CUDA on `LD_LIBRARY_PATH` (an older system libcudart lacks symbols
+   torch needs), sets `PYTHONFAULTHANDLER=1`, and loads no CUDA module the
+   torch wheel does not match. The env script of the record does this.
+8. Record it (§3): `variant.libs` `["KOKKOS", "ML-IAP", "PYTHON", ...]`,
+   `exe_path` the installed `lmp` (or `lmp_mpi`), `variant.target` `gpu`.
+
+## The metatomic route
 
 Every tool call uses `facility="{{SLUG}}"`. Preview each command and job
 spec and wait for the user's permission (`{{SLUG}}-remote-command`). A
@@ -63,9 +114,10 @@ Confirm it still works before relying on it:
 lammps_check_build(facility="{{SLUG}}", build_id="<build_id>")   # omit build_id for the default
 ```
 
-`ok: true` means the env script exists, `bin/lmp_mpi` runs with no missing
-library, the version and every recorded package match and pair_style
-metatomic is there. If a suitable build exists, stop here.
+`ok: true` means the env script exists, the record's binary runs with no
+missing library, the version and every recorded package match and the
+facility's pair style is there (metatomic; or mliap with KOKKOS, ML-IAP and
+PYTHON). If a suitable build exists, stop here.
 
 ## 2. Build a new one (only when needed)
 
@@ -198,7 +250,11 @@ edit the user (or the facility's maintainer) makes.
 ```bash
 source <env_script>
 <MPI launcher> lmp_mpi -in in.lmp            # pair_style metatomic model.pt device cuda (GPU) or device cpu
+lmp -k on g 1 -sf kk -pk kokkos newton on neigh half -in in.lmp   # pair_style mliap unified, one GPU
 ```
+
+The switches a build needs on every run are the pack's `LAMMPS_RUN_ARGS`;
+`launch_plan` puts them in `job_spec.arguments`.
 
 Layouts and job specs come from `launch_plan(facility="{{SLUG}}", code="lammps", ...)`
 (`{{SLUG}}-lammps-mlmd`).

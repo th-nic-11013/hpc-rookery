@@ -55,6 +55,7 @@ cycles that fit in one job.
 """
 import math
 import re
+import shlex
 from collections import Counter
 
 from hpc_agent_core import config, submit_guard
@@ -308,7 +309,8 @@ def _mlmd_benchmark_plan(facility, code, prefix, vals, build_id, nodes, steps, l
     # names its own (<CODE>_BENCH mpi_opts / gpu_mpi_opts), or none
     opts = srun_opts if dialect == "slurm" else str(bench.get("gpu_mpi_opts" if on_gpu else "mpi_opts") or "")
     one_run = schedulers.run_ask(dialect, opts=opts)
-    env = {"LMP": exe, "LAYOUTS": " ".join(layouts), "BENCH_LIMIT_S": str(limit),
+    env = {"LMP": exe, **({"LMP_ARGS": str(vals[f"{prefix}_RUN_ARGS"])} if vals.get(f"{prefix}_RUN_ARGS") else {}),
+           "LAYOUTS": " ".join(layouts), "BENCH_LIMIT_S": str(limit),
            "RUN_TIMEOUT": str(run_timeout), **({"SRUN_OPTS": opts} if dialect == "slurm" else {}),
            "BENCH_SCHED": str(dialect), **({"BENCH_RUN": one_run} if one_run else {}),
            **{k: v for k, v in (vals.get(f"{prefix}_LAUNCH") or {}).get("environment", {}).items()
@@ -740,7 +742,22 @@ def plan(facility: str, code: str, run_type: str, system: dict, method: dict | N
     if compare and result.get("_gpu_capable"):
         _add_device_choice(result, facility, code, run_type, system, method, steps, optimize)
     result.pop("_gpu_capable", None)
+    if code in PAIR_STYLE_CODES:
+        result["pair_style"] = pair_style(facility)
     return result
+
+
+#: codes whose plan says how MACE runs in this facility's LAMMPS (the export and the MD input follow it)
+PAIR_STYLE_CODES = ("lammps", "mace")
+
+
+def pair_style(facility: str) -> str | None:
+    """The facility's lammps pack LAMMPS_PAIR_STYLE ("metatomic" or "mliap"); None without a lammps pack."""
+    try:
+        style = packs.pack_values(facility, "lammps").get("LAMMPS_PAIR_STYLE")
+    except ValueError:
+        return None
+    return style if isinstance(style, str) and style else None
 
 
 def _eval_estimate(result: dict, facility: str, code: str, system: dict, steps: int | None) -> None:
@@ -987,6 +1004,10 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
         return _gpu_plan(facility, code, prefix, vals, launch, run_type, build_id, nodes, gpus, partition)
     # a CPU pack may also have a measured GPU layout (lammps: MLMD on one GPU, gap 2)
     gpu_cfg = vals.get(f"{prefix}_GPU") if isinstance(vals.get(f"{prefix}_GPU"), dict) else None
+    # a pack whose runs live on its GPU partition (<CODE>_PARTITION is <CODE>_GPU's) plans the GPU run by
+    # default: a CPU plan there would hold a GPU node without asking for its GPU
+    if device is None and gpu_cfg and gpu_cfg.get("partition") == vals.get(f"{prefix}_PARTITION"):
+        device = "gpu"
     if device == "gpu" and not gpu_cfg:
         raise ValueError(f"{facility}'s {code} pack is a CPU pack (no {prefix}_GPUS_PER_NODE or "
                          f"{prefix}_GPU); drop device")
@@ -1295,6 +1316,10 @@ def _plan(facility: str, code: str, run_type: str, system: dict, method: dict | 
                               **({"gpus": gpus} if on_gpu else {}),
                               **({"exclusive_node_use": True} if exclusive else {})},
                 "attributes": {"queue_name": partition} if partition else {}}
+    # <CODE>_RUN_ARGS: switches the binary needs on every run (e.g. KOKKOS's), after the executable, before -in
+    run_args = vals.get(f"{prefix}_RUN_ARGS")
+    if run_args:
+        job_spec["arguments"] = shlex.split(str(run_args))
     lay = {"nodes": nodes, "ranks_per_node": R, "threads_per_rank": T}
     if on_gpu:
         lay.update(gpus=gpus, device="gpu")

@@ -151,6 +151,14 @@ def launch_plan(facility: str, code: str, run_type: str, system: dict,
     method={"interface": "RASPA3 gcmc"}, cycles={"init": 5000, "equil":
     15000, "prod": 60000}.
 
+    code lammps and code mace: `pair_style` is how MACE runs in this
+    facility's LAMMPS (the lammps pack's LAMMPS_PAIR_STYLE: "metatomic" or
+    "mliap"; null without a lammps pack). Export the fine-tuned model for it
+    and write the MD input with it. A lammps pack's LAMMPS_RUN_ARGS (switches
+    such as a KOKKOS build's) come as `job_spec.arguments`: keep them and add
+    `-in <input>` after them. A lammps pack whose LAMMPS_PARTITION is its
+    LAMMPS_GPU partition plans the GPU run when device is omitted.
+
     Returns {"build", "layout", "basis": {match, run_type, why, record_ids,
     options: [per node count: layout, value, core_hours_per_unit,
     efficiency, memory (hybrids)]}, "job_spec", "estimate" | null,

@@ -64,13 +64,16 @@ def lammps_check_build(facility: str, build_id: str | None = None) -> dict:
     env script exists, <install_path>/bin/lmp_mpi runs, no shared library
     is missing (ldd), `lmp_mpi -h` gives the recorded version, lists every
     package of the record's variant.libs (e.g. ML-METATOMIC, EXTRA-PAIR for
-    D3, PLUMED) and has pair_style metatomic. Read-only (runs `lmp_mpi -h`
-    on the login node), no permission step needed. kairo's E0 calls it for
-    a run with code lammps.
+    D3, PLUMED) and has the facility's pair style (the lammps pack's
+    LAMMPS_PAIR_STYLE, also launch_plan's `pair_style`): pair_style
+    metatomic, or pair_style mliap with the KOKKOS, ML-IAP and PYTHON
+    packages. Read-only (runs `lmp -h` on the login node), no permission
+    step needed. kairo's E0 calls it for a run with code lammps.
 
     Returns {"ok", "build_id", "env_script_ok", "binary", "version",
     "packages", "recorded_packages", "missing_packages", "missing_libs",
-    "pair_metatomic", "warnings"}.
+    "pair_style", "pair_style_ok", "pair_metatomic" (kept for old callers),
+    "warnings"}.
 
     Args:
         facility: Facility slug, e.g. "hokusai". See get_facilities().

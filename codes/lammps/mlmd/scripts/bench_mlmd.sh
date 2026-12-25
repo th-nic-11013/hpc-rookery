@@ -10,6 +10,8 @@
 #
 # Environment (launch_plan's job_spec sets all but CASES):
 #   LMP            the lmp binary
+#   LMP_ARGS       optional: switches every run needs before -in (the pack's
+#                  LAMMPS_RUN_ARGS, e.g. a KOKKOS build's); unset for none
 #   LAYOUTS        space-separated "RxT" (R ranks x T threads) or "CxRxT"
 #                  (C copies of RxT side by side, e.g. 2x1x56: one per socket)
 #   BENCH_LIMIT_S  the job's walltime in s: a layout slot that could not
@@ -61,7 +63,7 @@ run_one() {  # run_one <dir> <case> <layout> <copy> <copies> <ranks> <threads>
     local launch=${RUN}
     launch=${launch//\{R\}/${R}}; launch=${launch//\{T\}/${T}}   # this layout's ranks/threads
     ( cd "$d" && OMP_NUM_THREADS=$T MKL_NUM_THREADS=$T timeout "$RUN_TIMEOUT" \
-        ${launch} "$LMP" -in in.lmp -log log.lammps -screen none 2> srun.err ) || ec=$?
+        ${launch} "$LMP" ${LMP_ARGS:-} -in in.lmp -log log.lammps -screen none 2> srun.err ) || ec=$?
     if [ -n "$sampler" ]; then
         kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
         mem=$(sort -n "$d/gpumem.txt" 2>/dev/null | tail -1)

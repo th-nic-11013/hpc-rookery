@@ -6,6 +6,8 @@
   ],
   "values": {
     "LAMMPS_PARTITION": "Slurm partition MLIP molecular dynamics runs in",
+    "LAMMPS_PAIR_STYLE": "how MACE runs inside this facility's LAMMPS: \"metatomic\" (pair_style metatomic, ML-METATOMIC package, model exported with metatomic) or \"mliap\" (pair_style mliap unified, KOKKOS + ML-IAP + PYTHON packages, model exported as <model>-mliap_lammps.pt); launch_plan returns it as `pair_style` for lammps and mace, and lammps_check_build checks the build has it",
+    "LAMMPS_RUN_ARGS": "optional: command-line switches launch_plan puts in the lammps job spec's arguments, after the executable and before -in (e.g. the KOKKOS switches a GPU build needs); null when the binary needs none",
     "LAMMPS_CORES_PER_NODE": "cores per node of that partition",
     "LAMMPS_PARTIAL_NODE": "true when a run may use fewer cores than the node has (launch_plan then accepts R x T below the node's cores and counts cost on the cores used)",
     "LAMMPS_EXCLUSIVE_FROM_S": "optional: seconds; an MLMD leg launch_plan estimates at least this long asks for the node alone (exclusive_node_use, every core billed) at the fastest layout, since a leg sharing a node ran at about half speed",
