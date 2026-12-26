@@ -44,6 +44,8 @@ CHARGE_METHODS = ("Ewald", "None")
 SWAP_MOVES = ("SwapProbability", "CBMC_SwapProbability", "CFCMC_SwapProbability",
               "CFCMC_CBMC_SwapProbability", "GibbsSwapProbability", "GibbsCFCMC_SwapProbability")
 CYCLE_KEYS = ("NumberOfCycles", "NumberOfInitializationCycles", "NumberOfEquilibrationCycles", "PrintEvery")
+#: RASPA3's framework charge sources (Systems[k].UseChargesFrom; absent = PseudoAtoms)
+CHARGES_FROM = ("PseudoAtoms", "CIF_File", "ChargeEquilibration")
 #: |net framework charge| (e) above which an Ewald run is warned
 CHARGE_TOL = 0.01
 #: first lines of the raspa3 output kept in the dry run's report
@@ -73,8 +75,9 @@ def _cif_float(word: str) -> float:
 
 
 def read_cif(text: str) -> dict:
-    """Cell (a, b, c, alpha, beta, gamma) and the atom site labels of a P1 CIF."""
-    cell, labels, charges = {}, [], []
+    """Cell (a, b, c, alpha, beta, gamma), the atom site labels, their _atom_site_charge
+    and _atom_site_type_symbol (None where absent) of a P1 CIF."""
+    cell, labels, charges, types = {}, [], [], []
     for key in ("a", "b", "c"):
         m = re.search(rf"^_cell_length_{key}\s+(\S+)", text, re.M)
         cell[key] = _cif_float(m.group(1)) if m else None
@@ -92,16 +95,18 @@ def read_cif(text: str) -> dict:
             if "_atom_site_label" in cols:
                 li = cols.index("_atom_site_label")
                 qi = cols.index("_atom_site_charge") if "_atom_site_charge" in cols else None
+                ti = cols.index("_atom_site_type_symbol") if "_atom_site_type_symbol" in cols else None
                 while j < len(lines) and lines[j].strip() and not lines[j].strip().startswith(("_", "loop_", "#")):
                     words = lines[j].split()
                     if len(words) >= len(cols):
                         labels.append(words[li])
                         charges.append(_cif_float(words[qi]) if qi is not None else None)
+                        types.append(words[ti] if ti is not None else None)
                     j += 1
             i = j
         else:
             i += 1
-    return {"cell": cell, "labels": labels, "charges": charges}
+    return {"cell": cell, "labels": labels, "charges": charges, "types": types}
 
 
 def widths(lengths, angles_deg, cells) -> list[float]:
@@ -157,7 +162,7 @@ def static_check(files: dict) -> dict:
 
     # the force field: in the folder, unless simulation.json names a shipped one
     ff = _json("force_field.json", files.get("force_field.json"), errors)
-    names, charge_of, lj = set(), {}, set()
+    names, charge_of, lj, element_of = set(), {}, set(), {}
     if "force_field.json" not in files:
         if "ForceField" in sim:
             warnings.append(f"no force_field.json in the folder: RASPA3 takes ForceField "
@@ -182,6 +187,8 @@ def static_check(files: dict) -> dict:
                 if key in a and not _num(a[key]):
                     errors.append(f"force_field.json: {n} {key} {a[key]!r} is not a number")
             charge_of[n] = a.get("charge", 0.0) if _num(a.get("charge", 0.0)) else 0.0
+            if isinstance(a.get("element"), str) and a.get("element"):
+                element_of[n] = a["element"]
         for s in ff.get("SelfInteractions") or []:
             n = s.get("name") if isinstance(s, dict) else None
             if n not in names:
@@ -236,7 +243,11 @@ def static_check(files: dict) -> dict:
             warnings.append(f"{label}: ChargeMethod {cm!r} is not one of {list(CHARGE_METHODS)}")
         lengths = angles = None
         cells = s.get("NumberOfUnitCells", [1, 1, 1])
+        q_from = s.get("UseChargesFrom", "PseudoAtoms")
+        if kind == "Framework" and q_from not in CHARGES_FROM:
+            errors.append(f"{label}: UseChargesFrom {q_from!r} is not one of {list(CHARGES_FROM)}")
         if kind == "Framework":
+            row["charges_from"] = q_from
             name = s.get("Name")
             if not isinstance(cells, list) or len(cells) != 3 or not all(_int(n) and n >= 1 for n in cells):
                 errors.append(f"{label}: NumberOfUnitCells {cells!r} is not three whole numbers >= 1")
@@ -264,8 +275,36 @@ def static_check(files: dict) -> dict:
                     if h:
                         used.add(h)
                 row["atoms"] = len(parsed["labels"]) * (math.prod(cells) if cells else 1)
-                if names and not bad:
-                    q = sum(charge_of[h] for h in hits) * (math.prod(cells) if cells else 1)
+                # a site's type symbol and its pseudo atom's element must agree (a typing file's
+                # types are labels; one given to the wrong element would get the wrong LJ/mass)
+                clash = sorted({(l, t, element_of[h]) for l, t, h in zip(parsed["labels"], parsed["types"], hits)
+                                if h and t and h in element_of and element_of[h] and t != element_of[h]})
+                for l, t, e in clash[:10]:
+                    errors.append(f"{cif}: site {l!r} is type symbol {t} but pseudo atom {_pseudo_of(l, names)!r} "
+                                  f"is element {e} in force_field.json")
+                n_cells = math.prod(cells) if cells else 1
+                if q_from == "CIF_File":
+                    lack = sum(1 for q in parsed["charges"] if q is None)
+                    if lack:
+                        errors.append(f"{cif}: UseChargesFrom CIF_File but {lack} of {len(parsed['labels'])} "
+                                      "sites have no _atom_site_charge")
+                    else:
+                        q = sum(parsed["charges"]) * n_cells
+                        framework_charge = round((framework_charge or 0.0) + q, 6)
+                        if cm == "Ewald" and abs(q) > CHARGE_TOL:
+                            warnings.append(f"{cif}: the framework's net charge is {q:+.4f} e with Ewald "
+                                            "(CIF charges, UseChargesFrom CIF_File): check the charges")
+                elif q_from == "ChargeEquilibration":
+                    warnings.append(f"{cif}: UseChargesFrom ChargeEquilibration: RASPA3 computes the "
+                                    "framework charges (Wilmer-Snurr EQeq) at start-up, so their total is "
+                                    "not checked here; read the charges and the convergence RASPA3 prints "
+                                    "(its manual's IRMOF-1 example reports 'no solution found'; a dry run "
+                                    "shows it) and quote loadings only with DFT charges")
+                    if names and not bad and any(abs(charge_of[h]) > 0 for h in hits):
+                        warnings.append(f"{cif}: force_field.json gives the framework pseudo atoms "
+                                        "charges, which ChargeEquilibration replaces")
+                elif names and not bad:
+                    q = sum(charge_of[h] for h in hits) * n_cells
                     framework_charge = round((framework_charge or 0.0) + q, 6)
                     if cm == "Ewald" and abs(q) > CHARGE_TOL:
                         warnings.append(f"{cif}: the framework's net charge is {q:+.4f} e with Ewald "

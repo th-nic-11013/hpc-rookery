@@ -41,6 +41,11 @@ def raspa_check_input(facility: str, input_dir: str, dry_run: bool = False, loca
     a component that swaps molecules has a system pressure, a TMMC system has
     its macrostate range. Warns on a charged framework under Ewald, an atom
     with neither Lennard-Jones nor charge, PrintEvery past the production.
+    Framework charges follow the system's UseChargesFrom: PseudoAtoms (the
+    default: force_field.json), CIF_File (the CIF's _atom_site_charge; a
+    site without one fails) or ChargeEquilibration (RASPA3's EQeq at
+    start-up: warned, total not checked); any other value fails, and so
+    does a CIF site whose type symbol is not its pseudo atom's element.
 
     dry_run=true (folder on the cluster) also runs raspa3 on the login node
     in a scratch copy cut to 0+0+1 cycles (at most 10 molecules created),
