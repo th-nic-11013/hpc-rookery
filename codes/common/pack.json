@@ -5,7 +5,8 @@
     "campaign",
     "records",
     "structure-making",
-    "water-loading"
+    "water-loading",
+    "mktop-forcefield"
   ],
   "values": {
     "FRONT_END_PYTHON": "Python 3.8+ with numpy on the login node, for the text tools"
