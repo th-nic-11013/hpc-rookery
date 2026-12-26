@@ -1,11 +1,18 @@
-"""Analyse an MD trajectory: RDF, MSD and diffusion, VDOS. Numpy only.
+"""Analyse an MD trajectory: RDF, MSD and diffusion, VDOS, Voronoi cells, contact and
+hydrogen-bond lifetimes, tetrahedral order. Numpy only, except that the pair searches of
+rdf and lifetimes use MDAnalysis (or ASE) when installed, voronoi needs freud or scipy
+(--engine), and lifetimes' stretched-exponential fit and tetrahedral's k-d tree use scipy
+when installed.
 
 Usage (light enough for the front end; run it in a job for long trajectories):
-    {{FRONT_END_PYTHON}} -I trajectory.py rdf  TRAJ.xyz --pairs O-H O-O [--r-max 6 --bins 120]
+    {{FRONT_END_PYTHON}} -I trajectory.py rdf  TRAJ.xyz --pairs O-H O-O [--r-max 6 --bins 120 --engine numpy]
     {{FRONT_END_PYTHON}} -I trajectory.py msd  TRAJ.xyz --elements O --dt-fs 0.5 [--fit-ps 1 5]
     {{FRONT_END_PYTHON}} -I trajectory.py vdos TRAJ.xyz --dt-fs 0.5 [--elements H]
+    {{FRONT_END_PYTHON}} -I trajectory.py lifetimes TRAJ.xyz --dt-fs 20000 --pairs Li-O Li-Cl [--hbond-donors O --tau-max-ps 1000]
+    {{FRONT_END_PYTHON}} -I trajectory.py tetrahedral TRAJ.xyz [--element O]
+    {{FRONT_END_PYTHON}} -I trajectory.py voronoi TRAJ.xyz [--centres Zr --neighbours O_mu3 O_water --min-face 0.01 --engine scipy]
 each with [--cell 12.4 12.4 12.4 | --cell ax ay az bx by bz cx cy cz] [--frames START:STOP:STEP].
-Prints one JSON object, the same as yagura's trajectory_rdf / _msd / _vdos tools.
+Prints one JSON object, the same as yagura's trajectory_rdf / _msd / _vdos / _voronoi tools.
 
 Input is multi-frame xyz: extended xyz with a Lattice="..." line per frame,
 or CP2K's PROJECT-pos-1.xyz, which has no cell, so pass --cell. Every frame
@@ -14,6 +21,7 @@ dt_fs (the time between consecutive frames in the file: CP2K's TIMESTEP
 times MOTION/PRINT/TRAJECTORY/EACH/MD) in fs.
 """
 import argparse
+import importlib.util
 import json
 import re
 import sys
@@ -31,6 +39,18 @@ WATER_OH, CARB_CO = 1.2, 1.5
 O_GROUPS = ("O_water", "O_carboxylate", "O_framework", "O_mu3")
 C_CM_PER_FS = 2.99792458e-5   # speed of light: wavenumber (cm^-1) = frequency (1/fs) / c
 MAX_BINS = 1000
+#: rdf's pair search. The g(r) itself (groups, self pairs, per-frame normalisation,
+#: peaks) is always this file's; an engine only finds the pairs within r_max.
+#:   numpy        all pairs, minimum image: no dependency, slow for large systems
+#:   mdanalysis   MDAnalysis' grid search (capped_distance), minimum image, single
+#:                precision: ~10x faster on 10^4 atoms
+#:   ase          ASE's neighbour list over every periodic image: the only engine
+#:                for r_max beyond half the smallest cell width
+#:   auto         mdanalysis if installed, else numpy; ase when r_max needs images
+ENGINES = ("auto", "numpy", "mdanalysis", "ase")
+ENGINE_PACKAGE = {"mdanalysis": "MDAnalysis", "ase": "ase"}
+#: voronoi's tessellation: freud (voro++, periodic) or scipy (qhull over the periodic images)
+VORONOI_ENGINES = ("auto", "freud", "scipy")
 
 
 def _slice(frames: str) -> slice:
@@ -168,8 +188,84 @@ def _peaks(x, y, k, floor=0.0):
     return out
 
 
-def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, frames: str = ":") -> dict:
-    """g(r) per element pair, minimum image, averaged over the frames."""
+def _installed(package: str) -> bool:
+    return importlib.util.find_spec(package) is not None
+
+
+def _engine(engine: str, beyond_half: bool, half: float) -> str:
+    """The pair search to use: engine as asked, or auto's choice; refused when it
+    cannot run here or cannot count the periodic images r_max needs."""
+    if engine not in ENGINES:
+        raise ValueError(f"engine is one of {', '.join(ENGINES)}; got {engine!r}")
+    if engine == "auto":
+        if beyond_half:
+            engine = "ase"
+        else:
+            return "mdanalysis" if _installed("MDAnalysis") else "numpy"
+    if beyond_half and engine != "ase":
+        raise ValueError(f"r_max is beyond half the smallest perpendicular cell width, "
+                         f"{half:.3f} A, where the minimum image misses pairs; engine "
+                         f"{engine!r} uses the minimum image: pass engine='ase' (every "
+                         "periodic image) or a smaller r_max")
+    package = ENGINE_PACKAGE.get(engine)
+    if package and not _installed(package):
+        why = ("r_max beyond half the cell width needs it" if beyond_half and engine == "ase"
+               else f"engine {engine!r} needs it")
+        raise ValueError(f"{package} is not installed for this Python ({sys.executable}): {why}. "
+                         "Call yagura_env to see the extras, or use engine='numpy' with r_max at "
+                         f"most {half:.3f} A")
+    return engine
+
+
+def _pair_search(engine: str, r_max: float):
+    """A function (positions (N, 3), cell rows (3, 3), ia, ib, edges) -> histogram of
+    the distances from each atom of ia to each atom of ib within r_max, an atom never
+    paired with itself (the same index; its periodic images do count with ase)."""
+    if engine == "mdanalysis":
+        from MDAnalysis.lib.distances import capped_distance
+        from MDAnalysis.lib.mdamath import triclinic_box, triclinic_vectors
+
+        def search(X, cell, ia, ib, edges):
+            # MDAnalysis keeps a box as lengths and angles in its canonical orientation
+            # (a along x, b in the xy plane): carry the positions there through
+            # fractional coordinates, or a rotated cell gives wrong distances
+            dims = triclinic_box(*cell)
+            Xc = X @ np.linalg.inv(cell) @ triclinic_vectors(dims)
+            pairs, d = capped_distance(Xc[ia], Xc[ib], max_cutoff=r_max, box=dims,
+                                       return_distances=True)
+            d = d[ia[pairs[:, 0]] != ib[pairs[:, 1]]]
+            return np.histogram(d, edges)[0]
+        return search
+    if engine == "ase":
+        from ase.neighborlist import primitive_neighbor_list
+
+        def search(X, cell, ia, ib, edges):
+            both = np.union1d(ia, ib)
+            i, j, d = primitive_neighbor_list("ijd", [True] * 3, cell, X[both], r_max,
+                                              self_interaction=False)
+            in_a, in_b = np.isin(both, ia), np.isin(both, ib)
+            return np.histogram(d[in_a[i] & in_b[j]], edges)[0]
+        return search
+
+    def search(X, cell, ia, ib, edges):
+        inv = np.linalg.inv(cell)
+        Fa, Fb = X[ia] @ inv, X[ib] @ inv
+        h = np.zeros(len(edges) - 1)
+        chunk = max(1, 2_000_000 // len(ib))
+        for s in range(0, len(ia), chunk):
+            d = Fa[s:s + chunk, None, :] - Fb[None, :, :]
+            d -= np.round(d)
+            dist = np.linalg.norm(d @ cell, axis=2)
+            dist[ia[s:s + chunk, None] == ib[None, :]] = np.inf
+            h += np.histogram(dist, edges)[0]
+        return h
+    return search
+
+
+def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, frames: str = ":",
+        engine: str = "auto") -> dict:
+    """g(r) per element pair, averaged over the frames. Pairs within r_max come from
+    the engine (see ENGINES); everything else is the same whichever finds them."""
     t = read(path, cell, frames)
     el, X, cells = t["elements"], t["X"], t["cells"]
     if not 1 <= bins <= MAX_BINS:
@@ -177,15 +273,16 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
     half = float(_widths(cells).min()) / 2
     if r_max is None:
         r_max = float(np.floor(half * 100) / 100)
-    if not 0 < r_max <= half + 1e-9:
-        raise ValueError(f"r_max must be above 0 and at most half the smallest perpendicular cell "
-                         f"width, {half:.3f} A, or the minimum image misses pairs")
+    if not r_max > 0:
+        raise ValueError("r_max must be above 0")
+    beyond_half = r_max > half + 1e-9
+    engine = _engine(engine, beyond_half, half)
+    search = _pair_search(engine, r_max)
     warnings = []
     edges = np.linspace(0.0, r_max, bins + 1)
     r = 0.5 * (edges[1:] + edges[:-1])
     shell = 4 / 3 * np.pi * (edges[1:] ** 3 - edges[:-1] ** 3)
     vol = np.abs(np.linalg.det(cells))
-    inv = np.linalg.inv(cells)
     out = []
     groups = None
     for p in pairs:
@@ -206,16 +303,8 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
         if not npairs:
             raise ValueError(f"{p}: only one {a} atom, so no pairs")
         g, counts = np.zeros(bins), np.zeros(bins)
-        chunk = max(1, 2_000_000 // len(ib))
         for f in range(len(X)):
-            Fa, Fb = X[f, ia] @ inv[f], X[f, ib] @ inv[f]
-            h = np.zeros(bins)
-            for s in range(0, len(ia), chunk):
-                d = Fa[s:s + chunk, None, :] - Fb[None, :, :]
-                d -= np.round(d)
-                dist = np.linalg.norm(d @ cells[f], axis=2)
-                dist[ia[s:s + chunk, None] == ib[None, :]] = np.inf
-                h += np.histogram(dist, edges)[0]
+            h = search(X[f], cells[f], ia, ib, edges)
             counts += h
             g += h * vol[f] / npairs
         g /= len(X) * shell
@@ -237,9 +326,216 @@ def rdf(path, pairs, r_max: float | None = None, bins: int = 120, cell=None, fra
     return {"units": {"r": "A", "g": "dimensionless (1 = uncorrelated)",
                       "coordination": "mean number of B atoms within r of an A atom"},
             "r": [round(float(v), 4) for v in r], "pairs": out, "r_max": r_max, "bins": bins,
+            "engine": engine,
+            "images": "every periodic image" if engine == "ase" else "minimum image",
             "frames_used": t["frames_used"], "frames_in_file": t["frames_in_file"],
             "cell_source": t["cell_source"], "warnings": warnings,
             **({"o_groups": {g: int(len(v)) for g, v in groups.items()}} if groups else {})}
+
+
+def _voronoi_engine(engine: str) -> str:
+    """The tessellation to use: engine as asked, or auto's choice; refused when its
+    package is not installed here."""
+    if engine not in VORONOI_ENGINES:
+        raise ValueError(f"engine is one of {', '.join(VORONOI_ENGINES)}; got {engine!r}")
+    if engine == "auto":
+        engine = "freud" if _installed("freud") else "scipy"
+    if not _installed(engine):
+        dist = "freud-analysis" if engine == "freud" else "scipy"
+        raise ValueError(f"{dist} is not installed for this Python ({sys.executable}): engine "
+                         f"{engine!r} needs it. Call yagura_env to see the extras"
+                         + (", or use engine='scipy'" if engine == "freud" and _installed("scipy")
+                            else ""))
+    return engine
+
+
+def _polygon_areas(V, normals):
+    """Areas of convex polygons: V (m, k, 3) vertices in any order, normals (m, 3)."""
+    c = V.mean(axis=1, keepdims=True)
+    u = V[:, 0] - c[:, 0]
+    u /= np.linalg.norm(u, axis=1, keepdims=True)
+    w = np.cross(normals / np.linalg.norm(normals, axis=1, keepdims=True), u)
+    R = V - c
+    order = np.argsort(np.arctan2(np.einsum("mkx,mx->mk", R, w),
+                                  np.einsum("mkx,mx->mk", R, u)), axis=1)
+    R = np.take_along_axis(R, order[..., None], axis=1)
+    return 0.5 * np.linalg.norm(np.cross(R, np.roll(R, -1, axis=1)).sum(axis=1), axis=1)
+
+
+def _tessellation(engine: str):
+    """A function (positions (N, 3), cell rows (3, 3)) -> (volumes (N,), i, j, area, d):
+    every face of every atom's Voronoi cell, once from each side (i's face towards j,
+    d the i-j distance through the image that shares it). In a small cell an atom
+    can share a face with its own image (i == j) or two faces with one atom."""
+    if engine == "freud":
+        import freud
+
+        def tess(X, cell):
+            # freud keeps a box in its canonical orientation (a along x, b in the xy
+            # plane): carry the positions there through fractional coordinates, or a
+            # rotated or skewed cell gives a wrong tessellation whose volumes still sum
+            # to the cell's
+            box = freud.box.Box.from_matrix(cell.T)
+            Xc = box.wrap(X @ np.linalg.inv(cell) @ box.to_matrix().T)
+            v = freud.locality.Voronoi()
+            v.compute((box, Xc))
+            nl = v.nlist
+            return (np.asarray(v.volumes, float), np.asarray(nl.query_point_indices, int),
+                    np.asarray(nl.point_indices, int), np.asarray(nl.weights, float),
+                    np.asarray(nl.distances, float))
+        return tess
+
+    from scipy.spatial import Voronoi
+
+    def tess(X, cell):
+        n, V = len(X), abs(np.linalg.det(cell))
+        F = X @ np.linalg.inv(cell)
+        F -= np.floor(F)
+        widths = _widths(cell[None])[0]
+        spacing = (V / n) ** (1 / 3)
+        shifts = np.array(sorted(((i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1)
+                                  for k in (-1, 0, 1)), key=lambda s: s != (0, 0, 0)), float)
+        # the cell plus the images within a skin of it (all 27 images on the last try);
+        # a skin is enough when every atom's cell is closed and they fill the cell
+        for skin in (3.0, 6.0, None):
+            m = np.ones(3) if skin is None else np.minimum(skin * spacing / widths, 1.0)
+            owner, P = [], []
+            for s in shifts:
+                Fs = F + s
+                keep = np.all((Fs >= -m) & (Fs < 1 + m), axis=1)
+                owner.append(np.where(keep)[0])
+                P.append(Fs[keep])
+            owner, P = np.concatenate(owner), np.concatenate(P) @ cell
+            vor = Voronoi(P)
+            if any(-1 in vor.regions[r] or not vor.regions[r] for r in vor.point_region[:n]):
+                continue
+            rp = vor.ridge_points
+            sel = np.where((rp < n).any(axis=1))[0]
+            area = np.empty(len(sel))
+            counts = np.array([len(vor.ridge_vertices[k]) for k in sel])
+            for k in np.unique(counts):
+                at = np.where(counts == k)[0]
+                Vk = vor.vertices[np.array([vor.ridge_vertices[sel[a]] for a in at])]
+                area[at] = _polygon_areas(Vk, P[rp[sel[at], 1]] - P[rp[sel[at], 0]])
+            a, b = rp[sel, 0], rp[sel, 1]
+            d = np.linalg.norm(P[b] - P[a], axis=1)
+            fa, fb = a < n, b < n
+            i = np.concatenate([a[fa], b[fb]])
+            j = owner[np.concatenate([b[fa], a[fb]])]
+            area, d = np.concatenate([area[fa], area[fb]]), np.concatenate([d[fa], d[fb]])
+            vol = np.bincount(i, area * d / 6, minlength=n)   # pyramids on each face
+            if abs(vol.sum() / V - 1) < 1e-6:
+                return vol, i, j, area, d
+        raise ValueError(f"the scipy tessellation of {n} atoms did not fill the cell (sum of "
+                         "the atoms' cell volumes is not the cell volume): use engine='freud'")
+    return tess
+
+
+def voronoi(path, centres=None, neighbours=None, cell=None, frames: str = ":",
+            min_face: float = 0.01, engine: str = "auto", per_atom: bool = False) -> dict:
+    """Voronoi cell volume and Voronoi coordination per atom group, averaged over the
+    frames. Two atoms are neighbours when their cells share a face of at least
+    min_face of the centre's cell surface; no distance cutoff."""
+    t = read(path, cell, frames)
+    el, X, cells = t["elements"], t["X"], t["cells"]
+    if not 0 <= min_face < 0.5:
+        raise ValueError("min_face is a fraction of the centre's cell surface, 0 <= min_face < 0.5")
+    engine = _voronoi_engine(engine)
+    tess = _tessellation(engine)
+    n = len(el)
+    centres = list(centres) if centres else sorted(set(el))
+    neighbours = list(neighbours) if neighbours else sorted(set(el))
+    groups, warnings = None, []
+    if any(k in O_GROUPS for k in centres + neighbours):
+        groups = o_groups(el, X[0], cells[0])
+        for g in O_GROUPS:
+            if not len(groups[g]):
+                warnings.append(f"no {g} atoms in the first frame")
+
+    def mask(key):
+        if key in O_GROUPS:
+            m = np.zeros(n, bool)
+            m[groups[key]] = True
+            return m
+        if key not in set(el):
+            raise ValueError(f"no {key} atoms in the trajectory; it has {sorted(set(el))} (or an "
+                             f"O group: {', '.join(O_GROUPS)})")
+        return el == key
+
+    mc = {k: mask(k) for k in centres}
+    mn = {k: mask(k) for k in neighbours}
+    for k, m in mc.items():
+        if not m.any():
+            raise ValueError(f"no {k} atoms (O groups come from the first selected frame)")
+    F = len(X)
+    vols = np.zeros((F, n))
+    cn = {b: np.zeros((F, n), int) for b in neighbours}
+    dist = {(c, b): [] for c in centres for b in neighbours}
+    changed = np.zeros(n)
+    vcheck, own_image, prev = 0.0, False, None
+    for f in range(F):
+        vol, i, j, a, d = tess(X[f], cells[f])
+        V = abs(np.linalg.det(cells[f]))
+        vcheck = max(vcheck, abs(vol.sum() / V - 1))
+        vols[f] = vol
+        keep = a >= min_face * np.bincount(i, a, minlength=n)[i]
+        i, j, d = i[keep], j[keep], d[keep]
+        own_image |= bool((i == j).any())
+        for b, m in mn.items():
+            hit = m[j]
+            cn[b][f] = np.bincount(i[hit], minlength=n)
+            for c, mcc in mc.items():
+                sel = hit & mcc[i]
+                if sel.any():
+                    dist[(c, b)].append(d[sel])
+        codes = np.unique(i * n + j)
+        if prev is not None:
+            moved = np.unique(np.setxor1d(prev, codes) // n)
+            changed[moved] += 1
+        prev = codes
+    if vcheck > 1e-4:
+        warnings.append(f"the atoms' cell volumes miss the cell volume by up to {vcheck:.2e} "
+                        "of it")
+    if own_image:
+        warnings.append("an atom's cell touches its own periodic image: the cell is very small, "
+                        "and coordination counts faces, so an atom can count twice")
+
+    def stats(v):
+        return {"mean": round(float(v.mean()), 4), "std": round(float(v.std()), 4),
+                "min": round(float(v.min()), 4), "max": round(float(v.max()), 4)}
+
+    out = []
+    for c, m in mc.items():
+        coord = []
+        for b in neighbours:
+            v = cn[b][:, m].ravel()
+            if not v.any():
+                continue
+            vals, cnt = np.unique(v, return_counts=True)
+            dd = np.concatenate(dist[(c, b)])
+            coord.append({"neighbour": b, "mean": round(float(v.mean()), 3),
+                          "std": round(float(v.std()), 3),
+                          "histogram": {str(int(x)): round(float(y) / len(v), 4)
+                                        for x, y in zip(vals, cnt)},
+                          "distance": {"mean": round(float(dd.mean()), 3),
+                                       "max": round(float(dd.max()), 3)}})
+        out.append({"centre": c, "n": int(m.sum()), "volume": stats(vols[:, m]),
+                    "coordination": coord,
+                    "changed": None if F < 2 else round(float(changed[m].mean() / (F - 1)), 4)})
+    r = {"units": {"volume": "A^3 per atom", "distance": "A",
+                   "coordination": "faces of the centre's Voronoi cell shared with a neighbour"},
+         "centres": out, "min_face": min_face, "engine": engine,
+         "volume_check": float(f"{vcheck:.2e}"), "frames_used": t["frames_used"],
+         "frames_in_file": t["frames_in_file"], "cell_source": t["cell_source"],
+         "warnings": warnings,
+         **({"o_groups": {g: int(len(v)) for g, v in groups.items()}} if groups else {})}
+    if per_atom:
+        idx = np.where(np.any([m for m in mc.values()], axis=0))[0]
+        r["atoms"] = {"index": idx.tolist(), "element": el[idx].tolist(),
+                      "volume": [round(float(v), 4) for v in vols[:, idx].mean(axis=0)],
+                      "coordination": {b: [round(float(v), 3) for v in cn[b][:, idx].mean(axis=0)]
+                                       for b in neighbours}}
+    return r
 
 
 def _msd_fft(U):
@@ -255,6 +551,16 @@ def _msd_fft(U):
     f = np.fft.rfft(U, n=2 * F, axis=0)
     S2 = np.fft.irfft((f * f.conj()).real.sum(axis=2), n=2 * F, axis=0)[:F] / (F - np.arange(F))[:, None]
     return (S1 - 2 * S2).mean(axis=1)
+
+
+def _local_exponent(t, m):
+    """beta(t) = d ln m / d ln t over every lag (central differences in log space,
+    one-sided at the ends); nan where t or m is not positive."""
+    beta = np.full(len(t), np.nan)
+    ok = (t > 0) & (m > 0)
+    if ok.sum() >= 2:
+        beta[ok] = np.gradient(np.log(m[ok]), np.log(t[ok]))
+    return beta
 
 
 def msd(path, elements, dt_fs: float, cell=None, frames: str = ":", fit_ps=None,
@@ -294,8 +600,11 @@ def msd(path, elements, dt_fs: float, cell=None, frames: str = ":", fit_ps=None,
         pos = win & (m > 0)
         alpha = float(np.polyfit(np.log(lag_t[pos]), np.log(m[pos]), 1)[0]) if pos.sum() >= 2 else None
         D = slope / 6
+        beta = _local_exponent(lag_t, m)
         out.append({"element": e, "natoms": int((t["elements"] == e).sum()),
                     "msd": [round(float(v), 5) for v in m[keep]],
+                    "beta": [None if not np.isfinite(beta[k]) else round(float(beta[k]), 4)
+                             for k in keep],
                     "D_A2_per_ps": round(float(D), 6), "D_cm2_per_s": float(f"{D * 1e-4:.4g}"),
                     "fit": {"slope_A2_per_ps": round(float(slope), 6),
                             "intercept_A2": round(float(icpt), 5), "r2": round(float(r2), 4)},
@@ -305,7 +614,9 @@ def msd(path, elements, dt_fs: float, cell=None, frames: str = ":", fit_ps=None,
             "fit_window_ps": [round(lo, 6), round(hi, 6)], "dt_ps": dt_ps,
             "method": "unwrapped minimum-image steps, every time origin, lags up to half the "
                       "trajectory; D = slope/6 of a straight line over fit_window_ps; "
-                      "loglog_slope near 1 is diffusive, near 2 ballistic, below 1 caged",
+                      "loglog_slope near 1 is diffusive, near 2 ballistic, below 1 caged; "
+                      "beta(t) = d ln MSD / d ln t at each returned lag (central differences "
+                      "over every lag, None at t = 0): where it reaches 1 the motion is diffusive",
             "drift": "removed (unweighted mean of all atoms)" if remove_drift else "kept",
             "frames_used": t["frames_used"], "frames_in_file": t["frames_in_file"],
             "cell_source": t["cell_source"], "warnings": warnings}
@@ -372,10 +683,339 @@ def vdos(path, dt_fs: float, elements=None, cell=None, frames: str = ":",
             "cell_source": t["cell_source"], "warnings": warnings}
 
 
+#: lifetimes: memory for one block of the intermittent FFT (float64 elements)
+FFT_BLOCK = 16_000_000
+#: lifetimes: a contact present at t = 0 whose correlation has not fallen below this by
+#: tau_max did not decay: its integral is a lower bound
+DECAYED = 0.05
+#: lifetimes: a continuous correlation below this after one frame means the frames are too
+#: far apart to see every break (tests/checks: every 40th frame of a 10-frame lifetime gives a
+#: clean curve 10x too long, with C = 0.66 after one frame)
+RESOLVED = 0.8
+#: hydrogen bonds: an H belongs to the nearest donor within this distance (A), first frame
+H_BOND = 1.25
+
+
+def _within(engine: str, cut: float):
+    """A function (positions, cell rows, ia, ib) -> (i, j) positions in ia and ib of the
+    pairs closer than cut (minimum image), never an atom with itself."""
+    if engine == "mdanalysis":
+        from MDAnalysis.lib.distances import capped_distance
+        from MDAnalysis.lib.mdamath import triclinic_box, triclinic_vectors
+
+        def find(X, cell, ia, ib):
+            dims = triclinic_box(*cell)
+            Xc = X @ np.linalg.inv(cell) @ triclinic_vectors(dims)   # as in _pair_search
+            p = capped_distance(Xc[ia], Xc[ib], max_cutoff=cut, box=dims, return_distances=False)
+            p = p[ia[p[:, 0]] != ib[p[:, 1]]]
+            return p[:, 0], p[:, 1]
+        return find
+
+    def find(X, cell, ia, ib):
+        inv = np.linalg.inv(cell)
+        Fa, Fb = X[ia] @ inv, X[ib] @ inv
+        out_i, out_j = [], []
+        chunk = max(1, 2_000_000 // len(ib))
+        for s in range(0, len(ia), chunk):
+            d = Fa[s:s + chunk, None, :] - Fb[None, :, :]
+            d -= np.round(d)
+            dist = np.linalg.norm(d @ cell, axis=2)
+            dist[ia[s:s + chunk, None] == ib[None, :]] = np.inf
+            i, j = np.nonzero(dist < cut)
+            out_i.append(i + s)
+            out_j.append(j)
+        return np.concatenate(out_i), np.concatenate(out_j)
+    return find
+
+
+def _mic(X, cell, i, j):
+    """Minimum-image vectors X[j] - X[i], A."""
+    d = (X[j] - X[i]) @ np.linalg.inv(cell)
+    d -= np.round(d)
+    return d @ cell
+
+
+def _correlations(keys, frames, F: int, tau_max: int) -> dict:
+    """Continuous and intermittent existence correlations of contacts, from every
+    (contact key, frame) it exists in. Every time origin; C(tau) = <h(0)H(tau)> /
+    <h>, with H = h(tau) (intermittent) or present through 0..tau (continuous)."""
+    o = np.lexsort((frames, keys))
+    k, f = keys[o], frames[o]
+    new = np.ones(len(k), bool)
+    new[1:] = (k[1:] != k[:-1]) | (f[1:] != f[:-1] + 1)
+    starts = np.flatnonzero(new)
+    L = np.diff(np.append(starts, len(k)))                 # run lengths, frames
+    c = np.bincount(L, minlength=tau_max + 2).astype(float)
+    Ls = np.arange(len(c))
+    S0 = np.cumsum(c[::-1])[::-1]                          # number of runs with length >= L
+    S1 = np.cumsum((Ls * c)[::-1])[::-1]
+    tau = np.arange(tau_max + 1)
+    cont = S1[tau + 1] - tau * S0[tau + 1]                # sum over runs longer than tau of L - tau
+
+    uk, col = np.unique(k, return_inverse=True)
+    B = max(1, FFT_BLOCK // (2 * F))
+    inter = np.zeros(tau_max + 1)
+    for s in range(0, len(uk), B):
+        m = (col >= s) & (col < s + B)
+        h = np.zeros((2 * F, min(B, len(uk) - s)))
+        h[f[m], col[m] - s] = 1.0
+        z = np.fft.rfft(h, axis=0)
+        inter += np.fft.irfft((z * z.conj()).real.sum(axis=1), n=2 * F)[:tau_max + 1]
+    inter = np.round(inter)                                # counts: drop FFT round-off
+    origins = F - tau
+    n0 = len(k) / F
+    return {"continuous": cont / origins / n0, "intermittent": inter / origins / n0,
+            "runs": int(len(L)), "mean_run_frames": float(L.mean()) if len(L) else 0.0}
+
+
+def _lifetime(t, C) -> dict:
+    """The integral of C to tau_max, whether C decayed, and a stretched exponential
+    A exp(-(t/tau)^beta) fitted over the decay (scipy, when installed)."""
+    trap = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+    decayed = bool((C < DECAYED).any())
+    end = int(np.argmax(C < DECAYED)) + 1 if decayed else len(C)
+    out = {"integral_ps": round(float(trap(C[:end], t[:end])), 4), "decayed": decayed,
+           "C_at_first_lag": round(float(C[1]), 4) if len(C) > 1 else None}
+    if decayed and end < 4:
+        out["note"] = (f"C falls below {DECAYED} within {end - 1} frame(s): the frames are too far "
+                       "apart to resolve this lifetime; the integral is only an upper bound "
+                       "(use frames closer together)")
+    if not decayed:
+        out["note"] = (f"C is still {C[-1]:.2f} at tau_max: the integral is a lower bound; "
+                       "use a longer trajectory or a larger tau_max")
+    if _installed("scipy") and end >= 4:
+        from math import gamma
+        from scipy.optimize import curve_fit
+        try:
+            p, _ = curve_fit(lambda x, a, tau, b: a * np.exp(-(x / tau) ** b), t[1:end], C[1:end],
+                             p0=[1.0, max(out["integral_ps"], t[1]), 0.8],
+                             bounds=([0, 1e-9, 0.05], [1.5, 1e9, 2.0]), maxfev=20000)
+            a, tau, b = map(float, p)
+            r = C[1:end] - a * np.exp(-(t[1:end] / tau) ** b)
+            r2 = 1 - (r ** 2).sum() / max(((C[1:end] - C[1:end].mean()) ** 2).sum(), 1e-300)
+            out["stretched_exp"] = {"A": round(a, 4), "tau_ps": float(f"{tau:.5g}"),
+                                    "beta": round(b, 4), "mean_ps": float(f"{a * tau / b * gamma(1 / b):.5g}"),
+                                    "r2": round(float(r2), 4)}
+        except (RuntimeError, ValueError) as e:
+            out["stretched_exp"] = {"failed": str(e)[:120]}
+    return out
+
+
+def lifetimes(path, pairs=None, dt_fs: float = 0.0, cutoffs=None, cell=None, frames: str = ":",
+              tau_max_ps: float | None = None, hbond_donors=None, hbond_acceptors=None,
+              r_ha: float = 2.45, angle_min: float = 150.0, points: int = 100,
+              engine: str = "auto") -> dict:
+    """Existence correlations and lifetimes of contacts: element pairs within a cutoff
+    (ion pairs, a cation's shell) and hydrogen bonds D-H...A, continuous and
+    intermittent, over every time origin."""
+    if dt_fs <= 0:
+        raise ValueError("dt_fs is the time between frames in the file, in fs, above 0")
+    pairs = list(pairs or [])
+    if not pairs and not hbond_donors:
+        raise ValueError("name pairs (e.g. ['Li-O', 'Li-Cl']) or hbond_donors (e.g. ['O'])")
+    t = read(path, cell, frames)
+    el, X, cells = t["elements"], t["X"], t["cells"]
+    F = t["frames_used"]
+    if F < 10:
+        raise ValueError(f"{F} frames is too few for a correlation; need at least 10")
+    dt_ps = dt_fs * t["step"] / 1000
+    warnings = []
+    _check_dt(t, dt_fs * t["step"], warnings)
+    tau_max = F // 2 if tau_max_ps is None else int(round(tau_max_ps / dt_ps))
+    if not 2 <= tau_max < F:
+        raise ValueError(f"tau_max_ps must hold 2 to {F - 1} frames of {dt_ps:g} ps")
+    half = float(_widths(cells).min()) / 2
+    lag = np.arange(tau_max + 1) * dt_ps
+    keep = np.unique(np.round(np.geomspace(1, tau_max, min(points, tau_max))).astype(int))
+    keep = np.concatenate([[0], keep])
+    cutoffs = dict(cutoffs or {})
+
+    def report(C, what):
+        r = _lifetime(lag, C)
+        if r["C_at_first_lag"] is not None and r["C_at_first_lag"] < RESOLVED and what == "continuous":
+            r["note_frames"] = (f"{1 - r['C_at_first_lag']:.0%} of the contacts change between "
+                                f"consecutive frames ({dt_ps:g} ps apart): breaks shorter than that "
+                                "are missed, so this continuous lifetime is an upper bound and can "
+                                "look smooth while being wrong; use frames closer together")
+        r["C"] = [round(float(C[i]), 5) for i in keep]
+        return r
+
+    out, rdf_used = [], {}
+    for p in pairs:
+        a, _, b = p.partition("-")
+        if not a or not b:
+            raise ValueError(f"pairs are element pairs like 'Li-O'; got {p!r}")
+        ia, ib = (np.where(_select(el, [x]))[0] for x in (a, b))
+        if p in cutoffs:
+            cut, source = float(cutoffs[p]), "argument"
+        else:
+            g = rdf(path, [p], None, 200, cell, frames, engine)
+            fm = g["pairs"][0]["first_min"]
+            if not fm:
+                raise ValueError(f"{p}: the g(r) has no first minimum within {g['r_max']} A; "
+                                 f"pass cutoffs={{'{p}': r}}")
+            cut, source = fm["r"], f"g(r) first minimum (coordination {fm['coordination']})"
+            rdf_used[p] = fm
+        if not 0 < cut <= half:
+            raise ValueError(f"{p}: cutoff {cut} A must be above 0 and at most half the cell "
+                             f"width, {half:.3f} A")
+        find = _within(_engine(engine, False, half), cut)
+        same = a == b
+        keys, fr = [], []
+        for n in range(F):
+            i, j = find(X[n], cells[n], ia, ib)
+            if same:
+                i, j = np.minimum(i, j), np.maximum(i, j)
+                u = np.unique(i * len(ib) + j)
+            else:
+                u = i.astype(np.int64) * len(ib) + j
+            keys.append(u)
+            fr.append(np.full(len(u), n))
+        keys, fr = np.concatenate(keys), np.concatenate(fr)
+        if not len(keys):
+            raise ValueError(f"{p}: no {a}-{b} contacts within {cut} A in any frame")
+        c = _correlations(keys, fr, F, tau_max)
+        out.append({"pair": p, "n_a": len(ia), "n_b": len(ib), "cutoff_A": cut,
+                    "cutoff_source": source,
+                    "contacts_per_a": round(len(keys) / F / len(ia) * (2 if same else 1), 3),
+                    "runs": c["runs"], "mean_run_ps": round(c["mean_run_frames"] * dt_ps, 4),
+                    "continuous": report(c["continuous"], "continuous"),
+                    "intermittent": report(c["intermittent"], "intermittent")})
+
+    hb = None
+    if hbond_donors:
+        acc = hbond_acceptors or hbond_donors
+        idd = np.where(_select(el, hbond_donors))[0]
+        ih = np.where(el == "H")[0]
+        ix = np.where(_select(el, acc))[0]
+        if not len(ih):
+            raise ValueError("hydrogen bonds need H atoms; the trajectory has none")
+        i, j = _within("numpy", H_BOND)(X[0], cells[0], ih, idd)
+        donor = np.full(len(ih), -1)
+        d = np.linalg.norm(_mic(X[0], cells[0], ih[i], idd[j]), axis=1)
+        for hh, dd, dist in sorted(zip(i, j, d), key=lambda z: -z[2]):
+            donor[hh] = idd[dd]                                  # nearest donor wins
+        hs = ih[donor >= 0]
+        dn = donor[donor >= 0]
+        if not len(hs):
+            raise ValueError(f"no H within {H_BOND} A of a {hbond_donors} donor in the first frame")
+        find = _within(_engine(engine, False, half), r_ha)
+        cos_min = np.cos(np.radians(angle_min))
+        keys, fr = [], []
+        for n in range(F):
+            i, j = find(X[n], cells[n], hs, ix)
+            ok = ix[j] != dn[i]
+            i, j = i[ok], j[ok]
+            v1 = _mic(X[n], cells[n], hs[i], dn[i])              # H -> D
+            v2 = _mic(X[n], cells[n], hs[i], ix[j])              # H -> A
+            cosang = (v1 * v2).sum(1) / np.linalg.norm(v1, axis=1) / np.linalg.norm(v2, axis=1)
+            sel = cosang <= cos_min                              # angle >= angle_min
+            u = i[sel].astype(np.int64) * len(ix) + j[sel]
+            keys.append(u)
+            fr.append(np.full(len(u), n))
+        keys, fr = np.concatenate(keys), np.concatenate(fr)
+        hb = {"donors": sorted(set(el[idd])), "acceptors": sorted(set(el[ix])), "n_h": len(hs),
+              "criterion": f"H...A < {r_ha} A and angle D-H...A >= {angle_min} deg; H assigned "
+                           f"to its nearest donor within {H_BOND} A in the first frame",
+              "hbonds_per_h": 0.0, "note": "no hydrogen bonds by this criterion in any frame"}
+        if len(keys):
+            c = _correlations(keys, fr, F, tau_max)
+            del hb["note"]
+            hb.update({"hbonds_per_h": round(len(keys) / F / len(hs), 3), "runs": c["runs"],
+                       "mean_run_ps": round(c["mean_run_frames"] * dt_ps, 4),
+                       "continuous": report(c["continuous"], "continuous"),
+                       "intermittent": report(c["intermittent"], "intermittent")})
+
+    return {"units": {"t": "ps", "C": "dimensionless, 1 at t = 0", "cutoff": "A"},
+            "t_ps": [round(float(lag[i]), 6) for i in keep], "pairs": out,
+            **({"hbonds": hb} if hb else {}),
+            "dt_ps": dt_ps, "tau_max_ps": round(float(lag[-1]), 6),
+            "method": "a contact exists in a frame when within the cutoff (minimum image); "
+                      "C(t) = <h(0) H(t)> / <h> over every time origin, H(t) = h(t) "
+                      "(intermittent: the contact exists again at t, breaks allowed) or h "
+                      "throughout 0..t (continuous: unbroken). integral_ps = area under C up "
+                      f"to where it first falls below {DECAYED}; stretched_exp.mean_ps = "
+                      "A tau/beta Gamma(1/beta). Continuous lifetimes need frames closer "
+                      "than the shortest breaks.",
+            "frames_used": F, "frames_in_file": t["frames_in_file"],
+            "cell_source": t["cell_source"], "warnings": warnings}
+
+
+def _knn(X, cell, ia, ib, k: int):
+    """Indices into ib and minimum-image vectors (A) of the k nearest ib atoms to each
+    ia atom, never the atom itself: scipy's periodic k-d tree for an orthorhombic
+    cell when installed, else a chunked numpy search."""
+    ortho = np.allclose(cell, np.diag(np.diag(cell)), atol=1e-8)
+    if ortho and _installed("scipy"):
+        from scipy.spatial import cKDTree
+        L = np.diag(cell)
+        A, B = np.mod(X[ia], L), np.mod(X[ib], L)
+        _, j = cKDTree(B, boxsize=L * (1 + 1e-12)).query(A, k + 1)
+        keep = ib[j] != ia[:, None]                      # drop the atom itself, else the (k+1)th
+        keep[keep.all(axis=1), -1] = False
+        j = j[keep].reshape(len(ia), k)
+    else:
+        inv = np.linalg.inv(cell)
+        Fa, Fb = X[ia] @ inv, X[ib] @ inv
+        j = np.empty((len(ia), k), int)
+        chunk = max(1, 2_000_000 // len(ib))
+        for s in range(0, len(ia), chunk):
+            d = Fa[s:s + chunk, None, :] - Fb[None, :, :]
+            d -= np.round(d)
+            dist = np.linalg.norm(d @ cell, axis=2)
+            dist[ia[s:s + chunk, None] == ib[None, :]] = np.inf
+            j[s:s + chunk] = np.argsort(dist, axis=1)[:, :k]
+    V = _mic(X, cell, np.repeat(ia, k), ib[j.ravel()]).reshape(len(ia), k, 3)
+    return j, V
+
+
+def tetrahedral(path, element: str = "O", neighbours=None, cell=None, frames: str = ":",
+                bins: int = 60) -> dict:
+    """Tetrahedral order q = 1 - 3/8 sum_{j<k} (cos psi_jk + 1/3)^2 over the 4 nearest
+    neighbours of each atom (Errington & Debenedetti 2001; 1 = perfect tetrahedron,
+    0 = random on average), and the distribution of the angles psi."""
+    t = read(path, cell, frames)
+    el, X, cells = t["elements"], t["X"], t["cells"]
+    ia = np.where(_select(el, [element]))[0]
+    ib = np.where(_select(el, neighbours or [element]))[0]
+    if len(ib) < 5:
+        raise ValueError("need at least 5 neighbour atoms for 4 nearest neighbours")
+    q_all, ang_all, d4 = [], [], []
+    pairs = [(a, b) for a in range(4) for b in range(a + 1, 4)]
+    for n in range(len(X)):
+        _, V = _knn(X[n], cells[n], ia, ib, 4)
+        U = V / np.linalg.norm(V, axis=2, keepdims=True)
+        cos = np.stack([(U[:, a] * U[:, b]).sum(1) for a, b in pairs], axis=1)
+        q_all.append(1 - 3 / 8 * ((cos + 1 / 3) ** 2).sum(1))
+        ang_all.append(np.degrees(np.arccos(np.clip(cos, -1, 1))).ravel())
+        d4.append(np.linalg.norm(V[:, 3], axis=1))
+    q, ang, d4 = np.concatenate(q_all), np.concatenate(ang_all), np.concatenate(d4)
+    qh, qe = np.histogram(q, bins, (-0.5, 1.0), density=True)
+    ah, ae = np.histogram(ang, bins, (0.0, 180.0), density=True)
+    qc, ac = 0.5 * (qe[1:] + qe[:-1]), 0.5 * (ae[1:] + ae[:-1])
+    return {"element": element, "neighbours": sorted(set(el[ib])), "n_centres": len(ia),
+            "q": {"mean": round(float(q.mean()), 4), "std": round(float(q.std()), 4),
+                  "median": round(float(np.median(q)), 4),
+                  "per_frame_mean": [round(float(v.mean()), 4) for v in q_all][:1000],
+                  "below_-0.5": int((q < -0.5).sum())},
+            "q_hist": {"q": [round(float(v), 4) for v in qc], "p": [round(float(v), 4) for v in qh]},
+            "angle_hist": {"deg": [round(float(v), 2) for v in ac],
+                           "p": [float(f"{v:.5g}") for v in ah],
+                           "peaks": [{"deg": round(x, 1), "p": float(f"{y:.4g}")}
+                                     for x, y, _ in _peaks(ac, ah, 2)]},
+            "fourth_neighbour_A": {"mean": round(float(d4.mean()), 3),
+                                   "max": round(float(d4.max()), 3)},
+            "method": "4 nearest neighbours by minimum image (scipy periodic k-d tree for an "
+                      "orthorhombic cell, else numpy); q as Errington & Debenedetti, Nature "
+                      "409, 318 (2001): 1 tetrahedral, 0 random on average, 109.5 deg ideal",
+            "frames_used": t["frames_used"], "frames_in_file": t["frames_in_file"],
+            "cell_source": t["cell_source"]}
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="trajectory.py", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="what", required=True)
-    for name in ("rdf", "msd", "vdos"):
+    for name in ("rdf", "msd", "vdos", "voronoi", "lifetimes", "tetrahedral"):
         s = sub.add_parser(name)
         s.add_argument("path")
         s.add_argument("--cell", type=float, nargs="+")
@@ -384,6 +1024,22 @@ def main(argv):
             s.add_argument("--pairs", nargs="+", required=True)
             s.add_argument("--r-max", type=float)
             s.add_argument("--bins", type=int, default=120)
+            s.add_argument("--engine", choices=ENGINES, default="auto")
+        elif name == "voronoi":
+            s.add_argument("--centres", nargs="+")
+            s.add_argument("--neighbours", nargs="+")
+            s.add_argument("--min-face", type=float, default=0.01)
+            s.add_argument("--engine", choices=VORONOI_ENGINES, default="auto")
+        elif name == "lifetimes":
+            s.add_argument("--pairs", nargs="+")
+            s.add_argument("--dt-fs", type=float, required=True)
+            s.add_argument("--tau-max-ps", type=float)
+            s.add_argument("--hbond-donors", nargs="+")
+            s.add_argument("--hbond-acceptors", nargs="+")
+            s.add_argument("--engine", choices=ENGINES[:3], default="auto")
+        elif name == "tetrahedral":
+            s.add_argument("--element", default="O")
+            s.add_argument("--neighbours", nargs="+")
         else:
             s.add_argument("--dt-fs", type=float, required=True)
             s.add_argument("--elements", nargs="+", required=name == "msd")
@@ -394,7 +1050,14 @@ def main(argv):
     a = ap.parse_args(argv)
     try:
         if a.what == "rdf":
-            r = rdf(a.path, a.pairs, a.r_max, a.bins, a.cell, a.frames)
+            r = rdf(a.path, a.pairs, a.r_max, a.bins, a.cell, a.frames, a.engine)
+        elif a.what == "voronoi":
+            r = voronoi(a.path, a.centres, a.neighbours, a.cell, a.frames, a.min_face, a.engine)
+        elif a.what == "lifetimes":
+            r = lifetimes(a.path, a.pairs, a.dt_fs, None, a.cell, a.frames, a.tau_max_ps,
+                          a.hbond_donors, a.hbond_acceptors, engine=a.engine)
+        elif a.what == "tetrahedral":
+            r = tetrahedral(a.path, a.element, a.neighbours, a.cell, a.frames)
         elif a.what == "msd":
             r = msd(a.path, a.elements, a.dt_fs, a.cell, a.frames, a.fit_ps)
         else:
