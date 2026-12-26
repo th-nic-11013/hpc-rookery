@@ -1,0 +1,121 @@
+{
+ "source": "CL&P NTf2- (Canongia Lopes & Padua, J. Phys. Chem. B 108, 16893 (2004)), as used in a LiTFSI-water GROMACS project (2023-24: its ani.itp plus O and F Lennard-Jones it had edited into its oplsaa.ff copy). Atom typing: MKTOP -ff opls. LJ of N, S, C equal stock OPLS-AA opls_480/474/960; O and F differ and get their own types here.",
+ "units": {
+  "charge": "e",
+  "bonds": "b0 nm, kb kJ/mol/nm^2 (GROMACS funct 1)",
+  "angles": "theta0 deg, k kJ/mol/rad^2 (funct 1)",
+  "dihedrals": "funct 3: Ryckaert-Bellemans C0..C5 kJ/mol",
+  "atomtypes": "sigma nm, epsilon kJ/mol"
+ },
+ "atomtypes": {
+  "opls_475": {
+   "name": "clp_OBT",
+   "bond_type": "OY",
+   "atnum": 8,
+   "mass": 15.9994,
+   "sigma": 0.296,
+   "epsilon": 0.87864
+  },
+  "opls_956": {
+   "name": "clp_F1",
+   "bond_type": "F",
+   "atnum": 9,
+   "mass": 18.9984,
+   "sigma": 0.295,
+   "epsilon": 0.22175
+  }
+ },
+ "charges_by_type": {
+  "opls_480": -0.66,
+  "opls_474": 1.02,
+  "opls_960": 0.35,
+  "opls_956": -0.16,
+  "opls_475": -0.53
+ },
+ "bonds": {
+  "opls_480 opls_474": [
+   0.157,
+   311300.0
+  ],
+  "opls_474 opls_475": [
+   0.1442,
+   533100.0
+  ],
+  "opls_474 opls_960": [
+   0.1818,
+   197000.0
+  ],
+  "opls_960 opls_956": [
+   0.1323,
+   369700.0
+  ]
+ },
+ "angles": {
+  "opls_480 opls_474 opls_475": [
+   113.6,
+   789.0
+  ],
+  "opls_480 opls_474 opls_960": [
+   100.2,
+   816.0
+  ],
+  "opls_474 opls_480 opls_474": [
+   125.6,
+   671.0
+  ],
+  "opls_474 opls_960 opls_956": [
+   111.8,
+   694.0
+  ],
+  "opls_960 opls_474 opls_475": [
+   102.6,
+   870.0
+  ],
+  "opls_956 opls_960 opls_956": [
+   107.1,
+   781.0
+  ],
+  "opls_475 opls_474 opls_475": [
+   118.5,
+   969.0
+  ]
+ },
+ "dihedrals": {
+  "opls_474 opls_480 opls_474 opls_475": [
+   3,
+   -0.0075,
+   -0.0225,
+   0.0,
+   0.03,
+   0.0,
+   0.0
+  ],
+  "opls_474 opls_480 opls_474 opls_960": [
+   3,
+   4.369,
+   -21.179,
+   10.42,
+   6.39,
+   0.0,
+   0.0
+  ],
+  "opls_480 opls_474 opls_960 opls_956": [
+   3,
+   0.661,
+   1.983,
+   0.0,
+   -2.644,
+   0.0,
+   0.0
+  ],
+  "opls_475 opls_474 opls_960 opls_956": [
+   3,
+   0.7255,
+   2.1765,
+   0.0,
+   -2.902,
+   0.0,
+   0.0
+  ]
+ }
+}

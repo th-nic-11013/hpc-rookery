@@ -1,0 +1,18 @@
+TITLE       Required
+REMARK   1 File created by GaussView 5.0.9
+ATOM      1  N1  ANI B   0       0.622   0.635   0.000                       N
+ATOM      2  S1  ANI B   0       0.873   0.037   1.428                       S
+ATOM      3  S2  ANI B   0       0.873   0.037  -1.428                       S
+ATOM      4  C1  ANI B   0      -0.824   0.007  -2.110                       C
+ATOM      5  C2  ANI B   0      -0.824   0.007   2.110                       C
+ATOM      6  F1  ANI B   0      -1.597  -0.824   1.445                       F
+ATOM      7  F2  ANI B   0      -1.383   1.198   2.084                       F
+ATOM      8  F3  ANI B   0      -0.784  -0.395   3.366                       F
+ATOM      9  F4  ANI B   0      -1.597  -0.824  -1.445                       F
+ATOM     10  F5  ANI B   0      -0.784  -0.395  -3.366                       F
+ATOM     11  F6  ANI B   0      -1.383   1.198  -2.084                       F
+ATOM     12  O1  ANI B   0       1.299  -1.325   1.482                       O
+ATOM     13  O2  ANI B   0       1.537   0.991   2.261                       O
+ATOM     14  O3  ANI B   0       1.537   0.991  -2.261                       O
+ATOM     15  O4  ANI B   0       1.299  -1.325  -1.482                       O
+END
