@@ -5,7 +5,8 @@
     "benchmark",
     "single-point",
     "geo-opt",
-    "aimd"
+    "aimd",
+    "rt-tddft"
   ],
   "values": {
     "CP2K_PARTITION": "Slurm partition the benchmark job runs in",

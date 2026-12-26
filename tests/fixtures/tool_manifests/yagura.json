@@ -4,6 +4,7 @@
  "cif_inspect": ["path"],
  "colvar_fes": ["bias", "block_size", "cvs", "frames", "grid", "out_path", "overwrite", "path", "temperature_k", "units"],
  "cpmon_read": ["dt_fs", "hiccup_factor", "max_steps", "out_path", "overwrite", "path", "window"],
+ "dipole_spectrum": ["damping_fs", "emax_ev", "emin_ev", "kick_direction", "kick_scale", "mode", "out_path", "path", "pulse_end_fs", "pulse_polarisation"],
  "eos_fit": ["fit", "order", "points"],
  "export_frames": ["begin_ps", "end_ps", "n_frames", "outdir", "stage", "workdir"],
  "frames_pick": ["allow_mixed_natoms", "dt_fs", "out_path", "overwrite", "picks", "specorder"],
