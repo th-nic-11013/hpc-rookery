@@ -1,1 +1,0 @@
-**Egg-box effect** — small, position-dependent errors in energy and forces because a real-space grid DFT code feels where each atom sits relative to the grid points; worst for hard pseudopotentials (O), shrinks with a higher cutoff.

@@ -24,7 +24,7 @@ inputs in [hyogo](https://github.com/th-nic-11013/hyogo). Each runs its own MCP 
 meet through tools, never imports.
 
 Developer rules are in [AGENTS.md](AGENTS.md), onboarding a facility in [PORTING.md](PORTING.md),
-terms in [GLOSSARY.md](GLOSSARY.md), and IRI Facility API coverage in
+and IRI Facility API coverage in
 [IRI_CHECKLIST.md](IRI_CHECKLIST.md).
 
 ## Facilities
@@ -138,7 +138,6 @@ python3 scripts/check                                # every required check, fai
 | `scripts/render_facility_tables.py` | a `facility.json` (the tables above) |
 | `scripts/render_skills.py` | `skill_notes/`, `templates/skills/` or a code pack |
 | `scripts/render_plugins.py` | adding a facility |
-| `scripts/render_glossary.py` | `glossary/` |
 | `scripts/sibling_sync.py` | a synced file in yagura or hyogo |
 
 Generated files are re-rendered, never edited by hand. This repo is never published to PyPI

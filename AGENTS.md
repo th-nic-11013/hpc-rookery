@@ -94,9 +94,7 @@ hpc_codes/              The code-pack tools, served by hpc-mcp: records_*
                         starting.
 scripts/                check (every required check), render_facility_tables.py,
                         render_skills.py, render_plugins.py (--bump: once per
-                        merge), render_glossary.py (GLOSSARY.md from glossary/),
-                        sibling_sync.py (copies from yagura and hyogo).
-glossary/               One file per GLOSSARY.md term.
+                        merge), sibling_sync.py (copies from yagura and hyogo).
 tests/conformance.py    The offline checks' runner (--only, --list,
                         --empty-home); each check is its own file,
                         tests/checks/<area>/<name>.py (facility/ = per facility).
@@ -120,13 +118,12 @@ Tables (live-tested and awaiting validation), generated:
 ## Checks and token hygiene
 
 Run `python3 scripts/check` before committing: it runs every required check (conformance
-and the notebook client, each also with `--empty-home`; the four generators and sibling_sync with `--check`;
+and the notebook client, each also with `--empty-home`; the three generators and sibling_sync with `--check`;
 the wheel-data check; `git diff --check`) and prints only failures plus one summary line.
 `--only conformance` (or another check name) runs a subset.
 
 Gaps run in parallel, so a gap adds files rather than editing shared ones: a check is a new
-`tests/checks/<area>/<name>.py`; a tool goes in its group's `mcp_tools/<group>.py`; a term is
-a new `glossary/<term>.md`.
+`tests/checks/<area>/<name>.py`; a tool goes in its group's `mcp_tools/<group>.py`.
 Generated files (`.gitattributes` lists them) are re-rendered, never edited or hand-merged.
 Gap branches never bump plugin versions: `render_plugins.py --bump` does, once per merge.
 

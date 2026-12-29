@@ -14,8 +14,6 @@ plugins/*/.claude-plugin/plugin.json linguist-generated=true merge=binary
 plugins/hpc/mcp.json linguist-generated=true merge=binary
 .agents/plugins/marketplace.json linguist-generated=true merge=binary
 .claude-plugin/marketplace.json linguist-generated=true merge=binary
-# scripts/render_glossary.py, from glossary/<term>.md
-GLOSSARY.md linguist-generated=true merge=binary
 
 # Partly generated (only the marked region; the rest is hand-written, so these
 # merge as text: on a conflict inside the region, take either side and re-render):
